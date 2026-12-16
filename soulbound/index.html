@@ -1,0 +1,2398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>SOULBOUND x SWAMP DAWG — Louisiana End Times</title>
+<style>
+  html,body{margin:0;padding:0;background:#05080a;overflow:hidden;height:100%;font-family:"Courier New",monospace;-webkit-user-select:none;user-select:none}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#05080a}
+  canvas{display:block;background:#0a1410;image-rendering:auto;touch-action:none}
+  #touch{position:fixed;inset:0;pointer-events:none;display:none;z-index:5}
+  .tb{position:absolute;pointer-events:auto;display:flex;align-items:center;justify-content:center;border-radius:50%;
+      background:rgba(20,40,24,.55);border:2px solid rgba(214,255,106,.5);color:#eaffc4;font-weight:bold;
+      font-family:"Courier New",monospace;text-shadow:0 0 6px #000}
+  .tb:active{background:rgba(60,110,40,.75)}
+  #stick{position:absolute;left:26px;bottom:26px;width:120px;height:120px;border-radius:50%;pointer-events:auto;
+      background:rgba(20,40,24,.35);border:2px solid rgba(214,255,106,.4)}
+  #nub{position:absolute;left:76px;bottom:76px;width:52px;height:52px;border-radius:50%;
+      background:rgba(214,255,106,.45);border:2px solid rgba(214,255,106,.8)}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="cv" width="960" height="600"></canvas></div>
+<div id="touch">
+  <div id="stick"></div><div id="nub"></div>
+  <div class="tb" id="bAtk" style="right:24px;bottom:96px;width:74px;height:74px;font-size:15px">SLASH</div>
+  <div class="tb" id="bBolt" style="right:112px;bottom:40px;width:62px;height:62px;font-size:13px">BOLT</div>
+  <div class="tb" id="bDash" style="right:24px;bottom:190px;width:62px;height:62px;font-size:13px">DASH</div>
+  <div class="tb" id="bSense" style="right:196px;bottom:96px;width:62px;height:62px;font-size:13px">SENSE</div>
+  <div class="tb" id="bWrath" style="right:112px;bottom:150px;width:62px;height:62px;font-size:13px">WRATH</div>
+</div>
+<script>
+(function(){
+'use strict';
+/* =====================================================================
+   SOULBOUND x SWAMP DAWG — Louisiana End Times (vertical slice)
+   Engine lineage: the Swamp Dawg overhaul side-scroller — fixed-step
+   update, momentum movement, melee combo arcs / spin finisher /
+   dash-strike, dash charges with i-frames, lantern-bolt ranged shot,
+   pet companion, WRATH (from the overhaul's fury), WebAudio tone sfx,
+   green/gold palette, touch joystick + buttons.
+   Reframed by SOULBOUND law: strikes SEVER CHAINS, never people.
+   When a figure's chains are all severed it kneels, and the loosing
+   choice appears (true words / forceful command / wrong words).
+   ===================================================================== */
+var HEADLESS = (typeof globalThis !== 'undefined' && !!globalThis.__HEADLESS__);
+
+/* ---------------- utils ---------------- */
+function clamp(v,a,b){return v<a?a:v>b?b:v}
+function rnd(a,b){return a+Math.random()*(b-a)}
+function irnd(a,b){return Math.floor(rnd(a,b+1))}
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+function dist(ax,ay,bx,by){var dx=ax-bx,dy=ay-by;return Math.sqrt(dx*dx+dy*dy)}
+function hash(x,y){var h=(x*374761393+y*668265263)|0;h=(h^(h>>13))*1274126177;return ((h^(h>>16))>>>0)/4294967295}
+
+/* ---------------- FX tuning (dial intensity here) ----------------
+   Joshua: these knobs control how intense the visual layer feels.
+   pCap/ambCap bound the particle pool (perf). shakeAmp/flashAlpha/
+   slowScale/zoomAmp scale the juice. Lower the caps first if an older
+   machine chugs; raise flash/shake for more punch. Nothing below
+   changes gameplay — rendering and animation only. */
+var FX={
+  pCap:420,        /* max live particles (fixed pool, no hot-loop allocation) */
+  ambCap:90,       /* of that pool, max ambient (fireflies/embers/spores/mist) */
+  shakeAmp:1.0,    /* screen-shake strength multiplier */
+  flashAlpha:.55,  /* loosing flash peak alpha */
+  slowT:20,        /* wrath slow-mo: frames of dilated time */
+  slowScale:.3,    /* wrath time scale */
+  hitStop:3,       /* frozen frames on a chain-break (the money shot) */
+  shakeDecay:.88,  /* per-frame shake decay */
+  glow:1.0,        /* dynamic-light intensity multiplier */
+  zoomAmp:1.0      /* loosing-cinematic zoom strength */
+};
+
+/* ---------------- audio (tone-based, like the overhaul) ---------------- */
+var muted=false, AC=null;
+function ac(){
+  if(HEADLESS||muted) return null;
+  try{
+    if(!AC){ var Ctor = window.AudioContext||window.webkitAudioContext; if(!Ctor) return null; AC=new Ctor(); }
+    if(AC.state==='suspended') AC.resume();
+    return AC;
+  }catch(e){ return null; }
+}
+function tone(f,d,type,vol,slide){
+  var c=ac(); if(!c) return;
+  try{
+    var o=c.createOscillator(),g=c.createGain(),t=c.currentTime;
+    o.type=type||'square'; o.frequency.setValueAtTime(f,t);
+    if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(20,slide),t+d);
+    g.gain.setValueAtTime(vol||.12,t); g.gain.exponentialRampToValueAtTime(.0001,t+d);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+d+.02);
+  }catch(e){}
+}
+var sfx={
+  swing:function(){tone(300,.08,'sawtooth',.06,120)},
+  sever:function(){tone(880,.12,'square',.10,220);setTimeout(function(){tone(1320,.1,'square',.08,660)},60)},
+  hit:function(){tone(180,.09,'square',.10,90)},
+  bolt:function(){tone(660,.14,'sawtooth',.08,180)},
+  pick:function(){tone(520,.09,'sine',.10,780);setTimeout(function(){tone(780,.12,'sine',.10,1040)},80)},
+  lock:function(){tone(220,.07,'square',.09);setTimeout(function(){tone(330,.07,'square',.09)},90)},
+  lockOk:function(){[440,554,659].forEach(function(f,i){setTimeout(function(){tone(f,.14,'sine',.11)},i*110)})},
+  bark:function(){tone(340,.09,'square',.10,180);setTimeout(function(){tone(300,.09,'square',.10,170)},120)},
+  wrath:function(){tone(90,.5,'sawtooth',.16,45)},
+  boom:function(){tone(120,.3,'sawtooth',.14,40);setTimeout(function(){tone(80,.35,'square',.10,30)},90)},
+  xform:function(){tone(200,.4,'sawtooth',.12,800);setTimeout(function(){tone(400,.4,'sawtooth',.10,1200)},150)},
+  kneel:function(){[392,330,262].forEach(function(f,i){setTimeout(function(){tone(f,.22,'sine',.10)},i*160)})},
+  loose:function(){[523,659,784,1046].forEach(function(f,i){setTimeout(function(){tone(f,.3,'sine',.10)},i*170)})},
+  compel:function(){tone(140,.6,'sawtooth',.14,70);setTimeout(function(){tone(110,.6,'sawtooth',.12,55)},200)},
+  wrong:function(){tone(330,.25,'sine',.10,220)},
+  hurt:function(){tone(140,.16,'sawtooth',.12,70)},
+  step:function(){},
+  ui:function(){tone(500,.05,'square',.06)}
+};
+
+/* ---------------- canvas ---------------- */
+var VW=960, VH=600;
+var cvs = HEADLESS ? null : document.getElementById('cv');
+function fitCanvas(){
+  if(HEADLESS) return;
+  var w=window.innerWidth, h=window.innerHeight, ar=VW/VH, cw=w, ch=w/ar;
+  if(ch>h){ch=h;cw=h*ar}
+  cvs.style.width=cw+'px'; cvs.style.height=ch+'px';
+}
+if(!HEADLESS){ fitCanvas(); window.addEventListener('resize',fitCanvas); }
+function nullCtx(){
+  return new Proxy({canvas:null},{
+    get:function(t,k){
+      if(k==='measureText') return function(){return {width:10}};
+      if(k==='createLinearGradient'||k==='createRadialGradient'||k==='createPattern')
+        return function(){return {addColorStop:function(){}}};
+      if(k in t) return t[k];
+      return function(){};
+    },
+    set:function(t,k,v){ t[k]=v; return true; }
+  });
+}
+var cx = HEADLESS ? nullCtx() : cvs.getContext('2d');
+
+/* ---------------- input ---------------- */
+var keys={}, inp={jx:0,jy:0,atk:false,bolt:false};
+var mouse={x:0,y:0,down:false,rdown:false};
+var isTouch=false;
+if(!HEADLESS){
+  window.addEventListener('keydown',function(e){
+    var k=e.key.toLowerCase();
+    if([' ','arrowup','arrowdown','arrowleft','arrowright'].indexOf(k)>=0) e.preventDefault();
+    if(!keys[k]) keyPress(k);
+    keys[k]=true;
+  });
+  window.addEventListener('keyup',function(e){ keys[e.key.toLowerCase()]=false; });
+  cvs.addEventListener('mousemove',function(e){ var r=cvs.getBoundingClientRect(); mouse.x=(e.clientX-r.left)/r.width*VW; mouse.y=(e.clientY-r.top)/r.height*VH; });
+  cvs.addEventListener('mousedown',function(e){
+    var r=cvs.getBoundingClientRect(); mouse.x=(e.clientX-r.left)/r.width*VW; mouse.y=(e.clientY-r.top)/r.height*VH;
+    if(e.button===2){ mouse.rdown=true; shoot(); } else { mouse.down=true; canvasTap(mouse.x,mouse.y,true); }
+  });
+  window.addEventListener('mouseup',function(){ mouse.down=false; mouse.rdown=false; });
+  cvs.addEventListener('contextmenu',function(e){ e.preventDefault(); });
+  cvs.addEventListener('touchstart',function(e){ e.preventDefault(); isTouch=true; canvasTap(touchXY(e).x,touchXY(e).y,true); },{passive:false});
+  /* --- touch joystick + buttons --- */
+  var stickEl=document.getElementById('stick'), nubEl=document.getElementById('nub'), touchEl=document.getElementById('touch');
+  var joyId=null, joyOX=0, joyOY=0;
+  function tPos(t){ return {x:t.clientX, y:t.clientY}; }
+  function touchXY(e){ var t=e.changedTouches[0], r=cvs.getBoundingClientRect(); return {x:(t.clientX-r.left)/r.width*VW, y:(t.clientY-r.top)/r.height*VH}; }
+  document.addEventListener('touchstart',function(e){
+    isTouch=true;
+    for(var i=0;i<e.changedTouches.length;i++){
+      var t=e.changedTouches[i], p=tPos(t);
+      if(p.x<window.innerWidth*.45 && p.y>window.innerHeight*.4 && joyId===null){
+        joyId=t.identifier; joyOX=p.x; joyOY=p.y;
+        stickEl.style.left=(p.x-60)+'px'; stickEl.style.bottom=(window.innerHeight-p.y-60)+'px';
+        stickEl.style.top='auto';
+      }
+    }
+    if(G.state==='play'||G.state==='card'||G.state==='panel'||G.state==='loosing'||G.state==='lock') touchEl.style.display='block';
+  },{passive:true});
+  document.addEventListener('touchmove',function(e){
+    for(var i=0;i<e.changedTouches.length;i++){
+      var t=e.changedTouches[i];
+      if(t.identifier===joyId){
+        var p=tPos(t), dx=p.x-joyOX, dy=p.y-joyOY, m=Math.hypot(dx,dy), mx=52;
+        if(m>mx){dx*=mx/m;dy*=mx/m}
+        inp.jx=dx/mx; inp.jy=dy/mx;
+        nubEl.style.left=(joyOX+dx-26)+'px'; nubEl.style.top=(p.y-0-26+ (window.innerHeight-p.y) -0)+'px';
+        nubEl.style.bottom='auto'; nubEl.style.top=(joyOY+dy-26)+'px';
+      }
+    }
+  },{passive:true});
+  function joyEnd(e){
+    for(var i=0;i<e.changedTouches.length;i++){
+      if(e.changedTouches[i].identifier===joyId){ joyId=null; inp.jx=0; inp.jy=0;
+        nubEl.style.left='76px'; nubEl.style.top='auto'; nubEl.style.bottom='76px'; }
+    }
+  }
+  document.addEventListener('touchend',joyEnd); document.addEventListener('touchcancel',joyEnd);
+  function hold(id,down,up){
+    var b=document.getElementById(id);
+    b.addEventListener('touchstart',function(e){e.preventDefault();down();},{passive:false});
+    b.addEventListener('touchend',function(e){e.preventDefault();if(up)up();},{passive:false});
+  }
+  hold('bAtk',function(){melee()}); hold('bBolt',function(){shoot()});
+  hold('bDash',function(){dash()}); hold('bSense',function(){sensePulse()}); hold('bWrath',function(){useWrath()});
+}
+function keyPress(k){
+  if(HEADLESS) return;
+  if(k==='m'){muted=!muted;return}
+  if(k==='p'||k==='escape'){
+    if(G.state==='play'){G.state='paused';}
+    else if(G.state==='paused'){G.state='play';}
+    else if(G.state==='lock'){G.state='play';sfx.ui();}
+    return;
+  }
+  if(G.state==='menu'){ if(k==='enter'||k===' '){startGame();} return; }
+  if(G.state==='down'){ if(k==='enter'||k===' '&&panel&&panel.title==='VESSEL WOUNDED'){riseAgain();panel=null;} return; }
+  if(G.state==='card'||G.state==='panel'||G.state==='ending'){ if(k==='enter'||k===' '){advancePanel();} return; }
+  if(G.state==='lock'){
+    if(k==='escape'){G.state='play';sfx.ui();}
+    else if(k==='enter'){tryLock();}
+    else if(/^[0-9]$/.test(k)){ var L=curLock(); if(L){ L.dials[G.dialIdx]=k; G.dialIdx=(G.dialIdx+1)%L.dials.length; sfx.lock(); } }
+    else if(k==='arrowleft'){G.dialIdx=(G.dialIdx+L_dialCount()-1)%L_dialCount();}
+    else if(k==='arrowright'){G.dialIdx=(G.dialIdx+1)%L_dialCount();}
+    else if(k==='arrowup'){dialBump(1);} else if(k==='arrowdown'){dialBump(-1);}
+    return;
+  }
+  if(G.state!=='play') return;
+  if(k===' '){melee();}
+  else if(k==='f'){shoot();}
+  else if(k==='shift'){dash();}
+  else if(k==='e'){contextE();}
+  else if(k==='q'){useWrath();}
+}
+function L_dialCount(){ var L=curLock(); return L?L.dials.length:1; }
+function dialBump(d){
+  var L=curLock(); if(!L) return;
+  var n=L.dials.length, v=(parseInt(L.dials[G.dialIdx],10)+d+n*10)%10;
+  /* respect dial ranges (some dials are 1-4 etc.) */
+  var lo=L.range[0], hi=L.range[1];
+  v=lo+((v-lo)%(hi-lo+1)+(hi-lo+1))%(hi-lo+1);
+  L.dials[G.dialIdx]=String(v); sfx.lock();
+}
+
+/* ---------------- spirits (from the prior hybrid) ---------------- */
+var SP={
+  patience:{c:'#bfe8ff',n:'Patience',d:'sees what is hidden',fx:'Slows the amber spread — taint ebbs on its own.'},
+  courage:{c:'#ffb02e',n:'Courage',d:'enters the dark',fx:'Every third swing severs an extra chain while your vessel holds.'},
+  song:{c:'#a66bff',n:'Song',d:'hears what hums',fx:'The Dawg smells farther — pet-sense range grows.'},
+  mercy:{c:'#fff2a8',n:'Mercy',d:'mends you',fx:'Your vessel slowly knits itself whole.'},
+  steadfast:{c:'#3ddbc4',n:'Steadfast',d:'bears the sting',fx:'Wrath raises half the taint; blows land softer.'}
+};
+var VOICE={
+  patience:['Slower. Look again.','There is more here than the eye wants.'],
+  courage:['We could go in. I will go first.','The dark is only a room with the lights off.'],
+  song:['Do you hear that hum?','Something here sings out of tune.'],
+  mercy:['Be kind to yourself, Dean.','You are allowed to rest.'],
+  steadfast:['I can carry that.','Let me take the sting.']
+};
+
+/* ---------------- chapters ---------------- */
+var CHAPTERS=[
+{ name:'CONTRABAND BAYOU', sub:'Chapter One', playable:true,
+  cap:'The Calcasieu runs slow here, and the bayou slower. Smugglers once hid in these cypress. Now only the grieving hide here.',
+  sky:['#06120f','#0e2a20'], gA:'#123326', gB:'#0d2a1e', water:'#1d4a4a', fog:.22,
+  hotspots:[
+    {id:'rest',x:110,y:760,label:'Camp lantern',fixed:true,
+     lines:['You sit by the camp lantern a while. The ache eases.'], rest:true},
+    {id:'bo',x:330,y:700,label:'Old Bo',
+     lines:['Old Bo mends a net that will never see water again.','"I fished the Calcasieu every morning. The water stopped answering me."','"It is still there. I can hear it now."','"Three cypress, three marks. I cut the numbers the year the river rose, so the boathouse would remember."','"Four, then one, then seven. West to east. The padlock still listens."'],
+     clue:'Old Bo: the boathouse padlock wants 4-1-7, west to east.'},
+    {id:'cypress1',x:610,y:520,label:'Cypress',prop:'tree',
+     lines:['Faded Mardi Gras beads hang in the branches like somebody\u2019s prayer.','A number is carved deep in the bark: 4.'],
+     clue:'Cypress mark, first tree: 4.'},
+    {id:'cypress2',x:1170,y:480,label:'Cypress',prop:'tree',
+     lines:['Another carving, older than the beads, older than the road: 1.'],
+     clue:'Cypress mark, second tree: 1.'},
+    {id:'cypress3',x:1720,y:520,label:'Moss-covered cypress',prop:'tree',
+     lines:['You part the moss with the lantern. A third carving: 7.'],
+     clue:'Cypress mark, third tree: 7.'},
+    {id:'pirogue',x:2050,y:980,label:'Sunken pirogue',
+     lines:['A pirogue lies half in the black water, sunk to its gunwales.','Pinned under the seat, a water-stained work order:','"PUMP SHACK VALVE ORDER — STACK 3, then STACK 1, then STACK 2. Mind the west line."'],
+     clue:'Valve order: 3, then 1, then 2.'},
+    {id:'valves',x:1470,y:700,label:'VALVE PANEL',lock:'valves'},
+    {id:'glint',x:1230,y:900,label:'Glinting glass',hidden:'valves',
+     lines:['Half-buried in ash, a curved shard of old lantern glass. It is warm.','The first piece of the Lantern: GLASS.'],
+     shard:'GLASS'},
+    {id:'boathouse',x:2350,y:640,label:'Boathouse',lock:'pad'},
+    {id:'tornpage',x:2400,y:700,label:'Torn ledger page',hidden:'pad',
+     lines:['A ledger in a careful hand, the ink feathered by damp — its last page torn out:','"Ran contraband so the boy could eat. The parish took the boy anyway — fever, winter of the spill."','"I lit the lantern every night the stacks were burning, waiting on a son who never came home."','The rest of the page is gone. In the mud by the door: boot prints, heading down toward the old smuggler’s tunnel.'],
+     clue:'The smuggler ran for his boy. The missing page went down the old tunnel.'}
+  ],
+  locks:[
+    {id:'valves',x:1470,y:700,label:'VALVE PANEL',digits:3,range:[1,3],ans:'312',
+     clueText:'Three wheels, three gauges, no labels.',
+     deny:'The wheels shudder and hold. Wrong order.',
+     ok:'The wheels groan. One by one the flare stacks gutter out. For the first time in years the Row is dark, and the stars are loud.'},
+    {id:'pad',x:2350,y:640,label:'PADLOCK',digits:3,range:[0,9],ans:'417',
+     clueText:'A brass padlock, green with age. Three dials.',
+     deny:'The padlock holds. The numbers are wrong.',
+     ok:'The padlock springs open. The boathouse door swings on one hinge.'}
+  ],
+  figures:[
+    {id:'warden',x:900,y:800,chains:2,minor:true,label:'the warden',
+     bind:['A warden of the old parish, bound mid-round, lantern still in hand.']},
+    {id:'runner',x:1560,y:900,chains:2,minor:true,label:'the runner',
+     bind:['A runner for the contraband boats, bound with his cargo manifest.']},
+    {id:'smuggler',x:2480,y:640,chains:4,major:true,hidden:'pad',label:'the smuggler',
+     bind:['A man sits against the boathouse wall, wrapped in amber chains.','He does not look up. The chains tighten when you come near.']}
+  ],
+  looseLines:{
+    loveOpt:'\u201CYou ran so your boy could eat. He is not waiting on the far bank \u2014 but the lantern you kept lit all those nights can be set down now. Rest, runner. Somebody remembers your name.\u201D',
+    compelOpt:'\u201CBy the weight of these chains, I COMMAND you: LOOSE. Now.\u201D',
+    wrongOpt:'\u201CThe boy is gone. A debt to the gone is no debt at all \u2014 forget him and walk.\u201D',
+    love:['His breath catches \u2014 the first easy breath in years.','The chains do not snap. They unmake, link by link, rising off him like sparks off a stoked fire.','\u201CYou kept the light with me,\u201D he says. \u201CThat\u2019s all the waiting ever wanted. Somebody to keep it with.\u201D','Courage gathers beside you \u2014 and chooses to stay.'],
+    compel:['The words come out of you like a struck bell \u2014 and the amber answers.','Shackles bloom bright on his wrists. New ones. Your color now.','He is loose from the wall and bound to you in the same breath \u2014 and his face, God help you, his face is afraid of you.'],
+    wrong:['The humming thins. He draws back into the amber the way a turtle draws into its shell.','Not wounded. Just unconvinced. Gone from reach.','Wrong words. Not cruel ones \u2014 blind ones. He was never asking to forget.','Look again, Dean. What was he actually asking for?']
+  },
+  spirit:'courage'
+},
+{ name:'RAGLEY PINE WOODS', sub:'Chapter Two', playable:false,
+  cap:'The pines closed over the road like a held breath. In the dark, the only thing to trust is the light you carry and the people you did not leave behind.'},
+{ name:'LAKE CHARLES', sub:'Chapter Three', playable:false,
+  cap:'Lake Charles dresses its old houses in gingerbread trim and hides the ugly work in the back alleys.'},
+{ name:'REFINERY ROW', sub:'Chapter Four', playable:false,
+  cap:'The flare stacks never stopped burning, and neither did my grief.'}
+];
+
+/* ---------------- Elijah + endings (his spine, his words) ---------------- */
+var ELIJAH_LOVE=[
+  'Pastor Elijah Moore finds Dean on the boathouse steps, dawn coming up gray over the bayou.',
+  '\u2018You didn\u2019t break his chains, Dean.\u2019',
+  '\u2018No sir. I spoke true.\u2019',
+  '\u2018Hm. That\u2019s the whole secret, and most men never learn it \u2014 you don\u2019t break chains by forging your own, son.',
+  'You set a soul loose the way he was bound: one true word at a time.\u2019'
+];
+var ELIJAH_COMPEL=[
+  'Pastor Elijah Moore finds Dean on the boathouse steps, and looks a long time at the amber still clinging to his hands.',
+  '\u2018You loosed him with a chain, son.\u2019',
+  '\u2018He\u2019s free of the boathouse.\u2019',
+  '\u2018Is he.\u2019 A long quiet. \u2018Remember this, Dean Avery: you don\u2019t break chains by forging your own, son.',
+  'Brandt started exactly where you\u2019re standing \u2014 a good man, in a hurry, with power in his hands.\u2019'
+];
+var ENDINGS={
+  witness:{title:'THE WITNESS',
+    lines:['You set the pieces together and the Lantern burns steady.','Your companions stay as witnesses.','The amber still seeps in the dark, but the town remembers its names.']},
+  hush:{title:'THE HUSH',
+    lines:['You set the pieces together and the Lantern burns white, then goes out.','Every companion rests.','Sulphur sleeps easy, but no one will remember what it cost.']}
+};
+
+/* ---------------- game state ---------------- */
+var W=2600, H=1500;
+var G=null, P=null, PET=null, figs=[], hsList=[], lockList=[], pb=[], eb=[], parts=[], fl=[], pk=[], floaters=[];
+/* fixed particle pool: allocated once, never in the hot loop */
+for(var pi=0;pi<FX.pCap;pi++) parts.push({on:false});
+var ens=[], CAVE=null, TOP=null; /* amber creatures, cave layer, stashed surface */
+/* amber-corrupted creatures (the overhaul's enemy roster, reframed: strikes sever corruption) */
+var EDEF={
+  rat:   {hp:12,r:12,dm:6, sp:1.9,n:'Wharf Rat',    col:'#7a6a4a'},
+  snake: {hp:20,r:13,dm:10,sp:.9, n:'Amber Serpent',col:'#4a8a3a'},
+  bat:   {hp:14,r:12,dm:8, sp:2.2,n:'Dusk Bat',     col:'#3a3a5a',fly:true},
+  wisp:  {hp:12,r:11,dm:10,sp:1.0,n:'Pale Wisp',    col:'#bfe8ff',drift:true},
+  scorp: {hp:34,r:15,dm:14,sp:1.1,n:'Salt Scorpion',col:'#c9a24a'},
+  beaver:{hp:46,r:18,dm:14,sp:1.1,n:'Dam Beaver',   col:'#6a4a2a'},
+  gator: {hp:70,r:24,dm:18,sp:.8, n:'Amber Gator',  col:'#2a6a2c'},
+  skeeter:{hp:8, r:8, dm:4, sp:3.0,n:'Skeeter',      col:'#8a8a9a'},
+  brute: {hp:90,r:26,dm:22,sp:.7, n:'Mire Brute',   col:'#5a2a3a'},
+  bomber:{hp:16,r:12,dm:0, sp:2.4,n:'Bile Bomber',  col:'#c9c94a',bomb:true}
+};
+/* the overhaul's SWAMP DAWG transformation (growCat/eatCat -> hybrid), reframed: severs only */
+var HYB=[
+  {n:'Gator Dawg', sp:'GATOR ROLL', c:'#3f7a2c', c2:'#9be05a', dk:'#245018', dmg:1.7, spd:1.08},
+  {n:'Hound Dawg', sp:'HOWL BLAST', c:'#8b5a2b', c2:'#e0a060', dk:'#4a2a10', dmg:1.5, spd:1.45},
+  {n:'Craw Dawg',  sp:'CLAW SLAM',  c:'#c0262d', c2:'#ff7b6b', dk:'#6a1014', dmg:1.8, spd:1.15},
+  {n:'Bandit Dawg',sp:'TRASH STORM',c:'#6b6b73', c2:'#c9c9d2', dk:'#2a2a30', dmg:1.5, spd:1.30}
+];
+var cam={x:0,y:0}, tick=0, bn=null, shake=0, flash=0;
+var capQ=[], capCur=null, capT=0, capDone=null, capChars=0;
+var panel=null; /* {title,sub,lines,live,onDone,stub} */
+var numbWarned=false;
+
+function newRun(){
+  G={ state:'menu', chapter:0,
+      tally:{love:0, compel:0, freed:0},
+      grace:0, taint:0, pieces:[], spirits:[],
+      lockFlags:{}, looseDone:false, ending:null, gateIdx:0,
+      inCave:false, flags:{ledgerPage:false}, cat:null, ent:[], caveIdx:0,
+      hitStop:0, slowT:0, flashW:0, wipe:null, cine:null, spiritFlash:null, spiritTrail:{} };
+  startChapter(0,true);
+  G.state='menu';
+}
+function startChapter(i, silent){
+  G.chapter=i; tick=0;
+  var C=CHAPTERS[i];
+  figs=[]; hsList=[]; lockList=[]; pb=[]; eb=[]; fl=[]; pk=[]; floaters=[];
+  pKillAll();
+  ens=[]; CAVE=null; TOP=null; G.inCave=false; G.cat=null; G.ent=[]; G.flags={ledgerPage:false};
+  capQ=[]; capCur=null; capDone=null; panel=null; numbWarned=false;
+  P={ x:180, y:H/2, vx:0, vy:0, hp:100, mhp:100, ammo:20, maxAmmo:20,
+      dir:1, aim:0, moving:false, step:0, run:0, skid:0,
+      swing:0, swingMax:0, swingAng:0, swArc:0, swDir:1, cmb:0, cmbT:0, swingN:0,
+      dashCh:2, dashCd:0, dashT:0, dashDx:0, dashDy:0, inv:90,
+      wrath:0, wrathT:0, exh:0, cd:0, shCd:0, hurtT:0, shotT:0,
+      hyb:null, hcd:0, spinT:0, squash:0, dashFlash:0 };
+  PET={ x:120, y:H/2+40, vx:0, vy:0, face:1, barkT:0, markX:0, markY:0, markT:0, atkCd:0, lx:120, ly:H/2+40, mv:0 };
+  if(C.playable){
+    C.hotspots.forEach(function(h){
+      hsList.push({id:h.id,x:h.x,y:h.y,label:h.label,lines:h.lines||[],clue:h.clue||null,rest:!!h.rest,
+        lock:h.lock||null,shard:h.shard||null,hidden:h.hidden||null,fixed:!!h.fixed,prop:h.prop||null,examined:false});
+    });
+    C.locks.forEach(function(l){
+      lockList.push({id:l.id,x:l.x,y:l.y,label:l.label,digits:l.digits,range:l.range,ans:l.ans,
+        clueText:l.clueText,deny:l.deny,ok:l.ok,dials:l.ans.split('').map(function(){return '0'}),done:false});
+    });
+    C.figures.forEach(function(f){
+      figs.push({id:f.id,x:f.x,y:f.y,chains:f.chains,maxChains:f.chains,minor:!!f.minor,major:!!f.major,
+        hidden:f.hidden||null,label:f.label,bind:f.bind||[],state:'bound',ph:rnd(0,6.28),r:f.major?26:20,
+        kneelT:0,fl:0,ac:0,freedT:0,spd:f.minor?.85:0});
+    });
+  }
+  cam.x=P.x-VW/2; cam.y=P.y-VH/2;
+  if(C.playable){
+    genEntrances();
+    /* a few amber creatures wander the surface — the story layer stays calm */
+    spawnEnemy('rat', 700, 1150); spawnEnemy('snake', 1900, 1000); spawnEnemy('wisp', 1200, 700);
+  }
+  if(!silent){ /* keep */ }
+}
+function has(sp){ return G.spirits.indexOf(sp)>=0; }
+/* spirit bond: his wounds dim his helpers — level power x (0.35 + 0.65 x vesselHP/maxHP) */
+function bond(){ return 0.35 + 0.65 * clamp(P.hp/P.mhp,0,1); }
+function senseRange(){ return has('song') ? 1050 : 700; }
+
+/* ---------------- captions (typewriter, like the gathering game) ---------------- */
+function say(lines, onDone){
+  if(typeof lines==='string') lines=[lines];
+  lines.forEach(function(t){ capQ.push({who:'DEAN', text:t}); });
+  if(onDone) capDone=onDone;
+}
+function sayAs(who, lines, onDone){
+  if(typeof lines==='string') lines=[lines];
+  lines.forEach(function(t){ capQ.push({who:who, text:t}); });
+  if(onDone) capDone=onDone;
+}
+function flushCaptions(){
+  var guard=0;
+  while(guard++<500){
+    while(capQ.length||capCur){ capCur=null; capChars=0; if(capQ.length)capCur=capQ.shift(); capCur=null; }
+    var f=capDone; capDone=null;
+    if(!f) break;
+    f();
+  }
+}
+function captionBusy(){ return !!(capCur||capQ.length); }
+function updCaptions(){
+  if(capCur){
+    capChars+=2;
+    if(capChars>=capCur.text.length){ capT++; if(capT>150){ capCur=null; capT=0; capChars=0; } }
+  } else if(capQ.length){
+    capCur=capQ.shift(); capChars=0; capT=0;
+  } else if(capDone){
+    var f=capDone; capDone=null; f();
+  }
+}
+
+/* ---------------- panels / cards ---------------- */
+function showPanel(title, sub, lines, onDone, accent){
+  panel={title:title, sub:sub||'', lines:lines, live:0, onDone:onDone||null, accent:accent||'#ffb02e'};
+  G.cine=null; /* the cinematic hands off to the panel */
+  G.wipe={t:0,max:36}; /* ink-wipe into the panel */
+  G.state='panel';
+}
+function advancePanel(){
+  if(G.state==='card'||G.state==='panel'||G.state==='ending'){
+    var f=panel?panel.onDone:null; panel=null;
+    if(f) f();
+  }
+}
+function chapterCard(i, onDone){
+  var C=CHAPTERS[i];
+  var lines=[C.cap];
+  if(!C.playable) lines.push('', '\u2014 the full game walks on from here \u2014');
+  showPanel(C.name, C.sub, lines, onDone, C.playable?'#7fe0c4':'#8a8aa0');
+  G.state='card';
+}
+function objective(){
+  if(G.chapter!==0) return '';
+  var bits=[];
+  if(G.pieces.indexOf('GLASS')<0) bits.push('find the Lantern\u2019s GLASS');
+  if(G.lockFlags.pad && !G.flags.ledgerPage) bits.push('the old tunnel below holds what he wrote');
+  var sm=figById('smuggler');
+  if(sm && sm.state!=='loosed' && sm.state!=='compelled') bits.push('loose the bound soul of the bayou');
+  if(!bits.length) return 'the bayou breathes easier';
+  return bits.join(' \u2022 ');
+}
+
+/* ---------------- locks (digit dials) ---------------- */
+function lockById(id){ for(var i=0;i<lockList.length;i++) if(lockList[i].id===id) return lockList[i]; return null; }
+function curLock(){ return G.lockId?lockById(G.lockId):null; }
+function hsById(id){ for(var i=0;i<hsList.length;i++) if(hsList[i].id===id) return hsList[i]; return null; }
+function figById(id){ for(var i=0;i<figs.length;i++) if(figs[i].id===id) return figs[i]; return null; }
+function hsVisible(h){
+  if(!h) return false;
+  if(h.hidden && !G.lockFlags[h.hidden]) return false;
+  return true;
+}
+function openLock(id){
+  var L=lockById(id); if(!L||L.done) return false;
+  G.lockId=id; G.dialIdx=0; G.state='lock'; sfx.lock();
+  return true;
+}
+function setLockDials(arr){
+  var L=curLock(); if(!L) return false;
+  for(var i=0;i<L.dials.length && i<arr.length;i++) L.dials[i]=String(arr[i]);
+  return true;
+}
+function tryLock(){
+  var L=curLock(); if(!L) return false;
+  var code=L.dials.join('');
+  if(code===L.ans){
+    L.done=true; G.lockFlags[L.id]=true; G.state='play';
+    sfx.lockOk(); banner(L.label+' OPEN', null, 150);
+    say([L.ok], function(){ afterLock(L.id); });
+    return true;
+  }
+  sfx.lock(); say([L.deny]); G.state='play';
+  return false;
+}
+function afterLock(id){
+  if(id==='valves'){
+    say(['Something glints near the ash drift, west of the stacks \u2014 the dark uncovered it.']);
+  } else if(id==='pad'){
+    say(['Inside the boathouse: a torn ledger, damp and careful \u2014 its last page missing. Against the far wall \u2014 a man wrapped in amber chains. The Dawg noses at boot prints in the mud, heading down toward the old smuggler\u2019s tunnel.']);
+  }
+  checkClear();
+}
+function lockAt(x,y){
+  for(var i=0;i<lockList.length;i++){ var L=lockList[i]; if(!L.done && dist(x,y,L.x,L.y)<90) return L; }
+  return null;
+}
+
+/* ---------------- examine ---------------- */
+function nearestHs(x,y,maxD){
+  var best=null,bd=maxD||110;
+  for(var i=0;i<hsList.length;i++){
+    var h=hsList[i]; if(!hsVisible(h)) continue;
+    var d=dist(x,y,h.x,h.y);
+    if(d<bd){bd=d;best=h}
+  }
+  return best;
+}
+function examine(id){
+  var h=hsById(id); if(!h||!hsVisible(h)) return null;
+  if(h.lock){ openLock(h.lock); return h.label; }
+  if(h.chest!=null){
+    if(!h.examined){ h.examined=true; openChest(h); }
+    else say([h.label+'. Picked clean.']);
+    return h.label;
+  }
+  if(h.cave!=null && h.examined){ enterCave(h.cave); return h.label; }
+  if(h.exitCave && h.examined){ exitCave(); return h.label; }
+  if(!h.examined){
+    h.examined=true;
+    if(h.lines.length){ say(h.lines, function(){ afterExamine(h); }); }
+    else afterExamine(h);
+    sfx.pick();
+  } else {
+    say([h.label+'. '+(h.clue||'Nothing new.')]);
+  }
+  return h.label;
+}
+function afterExamine(h){
+  if(h.rest){ P.hp=P.mhp; }
+  if(h.shard && G.pieces.indexOf(h.shard)<0){
+    G.pieces.push(h.shard); sfx.loose();
+    banner('LANTERN PIECE: '+h.shard, 'set into the frame', 200);
+  }
+  checkClear();
+}
+
+/* ---------------- pet sense (the Dawg sniffs out hidden hotspots) ---------------- */
+function senseInfo(){
+  if(G.taint>=50) return {dir:0, near:false, target:null, numb:true};
+  var best=null, bd=senseRange();
+  for(var i=0;i<hsList.length;i++){
+    var h=hsList[i];
+    if(h.examined||!hsVisible(h)||h.fixed) continue;
+    if(!(h.clue||h.shard||h.lock||h.cave!=null||h.chest!=null||h.exitCave)) continue;
+    var d=dist(P.x,P.y,h.x,h.y);
+    if(d<bd){bd=d;best=h}
+  }
+  if(!best) return {dir:0, near:false, target:null};
+  return {dir:best.x<P.x?-1:1, near:bd<350, target:best.id, dist:Math.round(bd)};
+}
+function sensePulse(){
+  var s=senseInfo();
+  if(s.numb){ say(['The Dawg whines low. He cannot smell through the amber on your hands.']); return; }
+  if(!s.target){ say(['The Dawg sniffs the air, circles once, and sits. Nothing hidden close by.']); return; }
+  var h=hsById(s.target);
+  PET.markX=h.x; PET.markY=h.y; PET.markT=300;
+  burst(PET.x,PET.y,'bark');
+  sfx.bark();
+  say(['The Dawg barks, nose '+(s.dir<0?'west':'east')+' \u2014 something hides that way.']);
+}
+
+/* ---------------- combat: severing chains ---------------- */
+function sever(fig, n, silent){
+  if(!fig||fig.state!=='bound') return 0;
+  var before=fig.chains;
+  fig.chains=Math.max(0,fig.chains-n); fig.fl=6;
+  burst(fig.x,fig.y-20,'sever');
+  floaters.push({x:fig.x,y:fig.y-fig.r-16,t:'CHAIN SEVERED',col:'#ffd23f',life:70});
+  G.wrath=Math.min(100,G.wrath+5*n);
+  if(!silent) sfx.sever();
+  if(fig.chains<=0){ burst(fig.x,fig.y-10,'chain'); G.hitStop=FX.hitStop; kneel(fig); }
+  return before-fig.chains;
+}
+function kneel(fig){
+  fig.state='kneel'; fig.kneelT=0; sfx.kneel();
+  shake=Math.max(shake,6);
+  if(fig.major){
+    banner('THE SMUGGLER KNEELS','his head bowed',200);
+    say(fig.bind, function(){ openLoosing(fig.id); });
+  } else {
+    banner('CHAINS FALL','a soul breathes free',150);
+  }
+}
+function looseOptions(){
+  var C=CHAPTERS[0];
+  return [
+    {kind:'love', label:C.looseLines.loveOpt},
+    {kind:'compel', label:C.looseLines.compelOpt},
+    {kind:'wrong', label:C.looseLines.wrongOpt}
+  ];
+}
+function openLoosing(figId){
+  G.looseFig=figId; G.state='loosing'; sfx.ui();
+}
+function loose(kind){
+  var fig=figById(G.looseFig); if(!fig) return null;
+  G.state='play';
+  var C=CHAPTERS[0];
+  if(kind==='wrong'){
+    fig.state='bound'; fig.chains=2;
+    sfx.wrong();
+    say(C.looseLines.wrong);
+    return 'withdrawn';
+  }
+  if(kind==='love'){
+    if(!G.flags.ledgerPage){
+      /* the true words must be earned: the missing page is still below the bayou */
+      fig.state='bound'; fig.chains=2;
+      sfx.wrong();
+      say(['The words are true, but you have not earned them \u2014 you do not know WHY they are true, and he hears the difference.','Something he wrote is still missing. The old tunnel below the bayou, maybe.']);
+      return 'hollow';
+    }
+    fig.state='loosed'; G.tally.love++; G.grace=Math.min(100,G.grace+25); G.looseDone=true;
+    if(G.spirits.indexOf(C.spirit)<0) G.spirits.push(C.spirit);
+    P.hp=Math.min(P.mhp,P.hp+30);
+    sfx.loose(); shake=Math.max(shake,10);
+    /* loosing cinematic: chains shatter outward in slow motion, spirit rises */
+    G.cine={kind:'love',t:0,max:150}; G.flashW=1;
+    burst(fig.x,fig.y-10,'chain'); burst(fig.x,fig.y-20,'spirit');
+    banner('LOOSED IN LOVE', SP[C.spirit].n+' gathers beside you',220);
+    say(C.looseLines.love, function(){ showPanel('Elijah', '', ELIJAH_LOVE, function(){ levelClear(); }, '#bfe8ff'); });
+    return 'love';
+  }
+  /* compel */
+  fig.state='compelled'; G.tally.compel++; G.looseDone=true;
+  addTaint(40);
+  sfx.compel();
+  /* compel cinematic: amber shackles slam down with a dull thud-shake */
+  G.cine={kind:'compel',t:0,max:110}; G.flashW=.7;
+  banner('COMPELLED','amber shackles bloom',220);
+  say(C.looseLines.compel, function(){ showPanel('Elijah', '', ELIJAH_COMPEL, function(){ levelClear(); }, '#ffb02e'); });
+  return 'compelled';
+}
+function addTaint(v){
+  if(has('steadfast')) v=Math.ceil(v/2);
+  G.taint=clamp(G.taint+v,0,100);
+  if(G.taint>=50 && !numbWarned){
+    numbWarned=true;
+    say(['The amber creeps over your hands.', 'Elijah\u2019s voice, low: \u2018you don\u2019t break chains by forging your own, son.\u2019']);
+  }
+}
+function checkClear(){
+  if(G.chapter!==0||!CHAPTERS[0].playable) return;
+  var sm=figById('smuggler');
+  var soulDone=sm&&(sm.state==='loosed'||sm.state==='compelled');
+  if(G.pieces.indexOf('GLASS')>=0 && soulDone && !G.looseDone){
+    G.looseDone=true;
+    say(['The bayou exhales. Somewhere east, the pines are waiting.'], function(){ levelClear(); });
+  }
+}
+function levelClear(){
+  /* Elijah beat already shown from loosing; this moves to the chapter stubs */
+  var seq=[1,2,3], idx=0;
+  function nextStub(){
+    if(idx>=seq.length){ showEnding(); return; }
+    chapterCard(seq[idx], function(){ idx++; nextStub(); });
+  }
+  banner('CONTRABAND BAYOU','the water runs clear',180);
+  nextStub();
+}
+function showEnding(){
+  var key = G.tally.love>G.tally.compel ? 'witness':'hush';
+  G.ending=key;
+  var E=ENDINGS[key];
+  var extra = key==='witness'
+    ? 'Spirits who walk with you: '+G.spirits.map(function(s){return SP[s].n}).join(', ')+'.'
+    : 'Grace carried: '+G.grace+'. Taint carried: '+Math.round(G.taint)+'.';
+  showPanel(E.title,'',E.lines.concat(['',extra,'','There is no golden ending. There are two honest ones.']),null,key==='witness'?'#ffb02e':'#3ddbc4');
+  G.state='ending';
+}
+
+/* ---------------- wrath (the overhaul's fury, reframed) ---------------- */
+function useWrath(){
+  if(G.state!=='play'||P.exh>0||P.wrathT>0) return false;
+  if(G.wrath<100) return false;
+  G.wrath=0; P.wrathT=360; sfx.wrath(); shake=Math.max(shake,10);
+  G.slowT=FX.slowT; burst(P.x,P.y,'wrath'); /* slow-mo dip + shockwave */
+  addTaint(has('steadfast')?5:10);
+  banner('WRATH','the amber answers',140);
+  return true;
+}
+
+/* ---------------- vessel damage ---------------- */
+function hurtVessel(dm){
+  if(P.inv>0||P.dashT>0||G.state!=='play') return;
+  if(has('steadfast')) dm=Math.round(dm*.75);
+  P.hp-=dm; P.hurtT=14; P.squash=10; flash=Math.min(.4,flash+.2); sfx.hurt(); shake=Math.max(shake,5);
+  fx(P.x,P.y,'#ff5a4a',8,4);
+  if(P.hp<=0){ P.hp=0; vesselDown(); }
+}
+function vesselDown(){
+  G.state='down';
+  showPanel('VESSEL WOUNDED','the lantern gutters low',
+    ['The amber is patient. You are not finished.',
+     '',
+     (G.inCave?'Rise and walk the tunnel again':'Rise and walk the bayou again')+' \u2014 the chains you severed stay severed.'],
+    null,'#ff5a4a');
+  G.state='down';
+}
+function riseAgain(){
+  P.hp=P.mhp; P.vx=0; P.vy=0; P.inv=90; P.wrathT=0; P.exh=0; G.wrath=0;
+  if(G.inCave&&CAVE){ var r=CAVE.rooms[0]; P.x=r.cx*CAVE.ts; P.y=r.cy*CAVE.ts; }
+  else { P.x=180; P.y=H/2; }
+  PET.x=P.x-30; PET.y=P.y+20;
+  cam.x=P.x-VW/2; cam.y=P.y-VH/2;
+  G.state='play';
+  say(['You rise. The lantern steadies.']);
+}
+
+/* =====================================================================
+   RESTORED SYSTEMS (from the overhaul, reframed by SOULBOUND law)
+   - enemies: amber-corrupted creatures; strikes sever corruption, never flesh
+   - cattails: the overhaul's SWAMP DAWG transformation
+   - caves: the underground layer — action beats below, story beats above
+   ===================================================================== */
+function genEntrances(){
+  var spots=[[480,1180],[1980,420]];
+  for(var i=0;i<spots.length;i++){
+    var e={x:spots[i][0],y:spots[i][1],i:i};
+    G.ent.push(e);
+    hsList.push({id:'cave'+i,x:e.x,y:e.y,label:'Dark tunnel mouth',cave:i,examined:false,
+      lines:['A dark mouth in the earth, breathing cold. The Dawg\u2019s hackles rise.','(examine again to climb down)']});
+  }
+}
+
+/* ---------------- enemies: amber-corrupted creatures ---------------- */
+function spawnEnemy(type,x,y){
+  var d=EDEF[type]; if(!d) return null;
+  var e={type:type,x:x,y:y,vx:0,vy:0,cor:d.hp,mcor:d.hp,r:d.r,dm:d.dm,sp:d.sp,
+         ac:0,fl:0,ph:rnd(0,6.28),fuse:0,wx:x,wy:y,wt:irnd(40,120),tele:0};
+  ens.push(e); return e;
+}
+function updEnemies(){
+  var W2=G.inCave?CAVE.tw*CAVE.ts:W, H2=G.inCave?CAVE.th*CAVE.ts:H;
+  for(var i=ens.length-1;i>=0;i--){
+    var e=ens[i];
+    if(e.fl>0)e.fl--;
+    var dx=P.x-e.x, dy=P.y-e.y, d=Math.hypot(dx,dy)||1;
+    var ox=e.x, oy=e.y;
+    if(e.type==='bomber'){
+      if(d<70){ e.fuse++; if(e.fuse>34){ burstEnemy(e); ens.splice(i,1); continue; } }
+      else if(d<480){ e.x+=dx/d*e.sp; e.y+=dy/d*e.sp; }
+    } else if(e.type==='bat'){
+      e.ph+=.08;
+      if(d<520){ e.x+=dx/d*e.sp; e.y+=dy/d*e.sp+Math.sin(e.ph)*1.4; }
+      else wander(e,.5);
+    } else if(e.type==='wisp'){
+      e.ph+=.05;
+      if(d<420){ e.x+=dx/d*e.sp+Math.sin(e.ph)*.9; e.y+=dy/d*e.sp+Math.cos(e.ph*.7)*.9; }
+      else wander(e,.4);
+    } else {
+      if(d<500){ e.x+=dx/d*e.sp; e.y+=dy/d*e.sp; }
+      else wander(e,.4);
+    }
+    /* cave walls push back */
+    if(G.inCave&&CAVE&&(caveSolid(e.x-e.r*.6,e.y)||caveSolid(e.x+e.r*.6,e.y)||caveSolid(e.x,e.y-e.r*.6)||caveSolid(e.x,e.y+e.r*.6))){ e.x=ox;e.y=oy; }
+    e.x=clamp(e.x,20,W2-20); e.y=clamp(e.y,60,H2-60);
+    if(e.ac>0)e.ac--;
+    /* attack telegraph: amber wind-up flash when a strike is imminent (visual only) */
+    if(e.dm>0&&e.ac<=0&&d<e.r+42) e.tele=18; else if(e.tele>0) e.tele--;
+    if(d<e.r+14&&e.ac<=0&&e.dm>0){ hurtVessel(e.dm); e.ac=55; }
+  }
+}
+function wander(e,frac){
+  e.wt--;
+  if(e.wt<=0){ e.wx=e.x+rnd(-220,220); e.wy=e.y+rnd(-170,170); e.wt=irnd(80,180); }
+  var dx=e.wx-e.x, dy=e.wy-e.y, d=Math.hypot(dx,dy)||1;
+  if(d>10){ e.x+=dx/d*e.sp*frac; e.y+=dy/d*e.sp*frac; }
+}
+/* severing a creature's corruption — when it hits zero the creature comes clean */
+function severEnemy(e,n){
+  if(!e||e.cor<=0) return 0;
+  var before=e.cor;
+  e.cor=Math.max(0,e.cor-n); e.fl=6;
+  burst(e.x,e.y-10,'sever');
+  floaters.push({x:e.x,y:e.y-e.r-14,t:'CORRUPTION SEVERED',col:'#ffd23f',life:60});
+  G.wrath=Math.min(100,G.wrath+3*n);
+  sfx.sever();
+  if(e.cor<=0) cleanse(e);
+  return before-e.cor;
+}
+function cleanse(e){
+  var idx=ens.indexOf(e); if(idx>=0) ens.splice(idx,1);
+  burst(e.x,e.y,'cleanse');
+  floatText(e.x,e.y-30,e.type==='bomber'?'the bile burns out':'cleansed','#ffe9a0');
+  G.grace=Math.min(100,G.grace+2);
+  var r=Math.random();
+  if(r<.28) drop(e.x,e.y,'heart');
+  else if(r<.5) drop(e.x,e.y,'bolt');
+  else if(r<.68) drop(e.x,e.y,'wrath');
+}
+/* the bomber spends its own corruption — it bursts into motes, harming no one but the vessel it splashes */
+function burstEnemy(e){
+  fx(e.x,e.y,'#ffb02e',26,7); fx(e.x,e.y,'#fff2a8',12,5);
+  shake=Math.max(shake,8); sfx.boom();
+  floatText(e.x,e.y-30,'the bile burns out','#ffe9a0');
+  if(dist(P.x,P.y,e.x,e.y)<110) hurtVessel(16);
+  drop(e.x,e.y,'heart');
+}
+/* pickups: the overhaul's collect/drop */
+function drop(x,y,t){ pk.push({t:t,x:x,y:y,ph:rnd(0,6.28),life:1200}); }
+function updPk(){
+  for(var i=pk.length-1;i>=0;i--){
+    var p=pk[i], d=dist(P.x,P.y,p.x,p.y);
+    if(d<100){ var dx=P.x-p.x, dy=P.y-p.y, dd=d||1; p.x+=dx/dd*3.4; p.y+=dy/dd*3.4; }
+    if(d<24){ collect(p); pk.splice(i,1); continue; }
+    if(--p.life<=0) pk.splice(i,1);
+  }
+}
+function collect(p){
+  if(p.t==='heart'){ P.hp=Math.min(P.mhp,P.hp+25); floatText(P.x,P.y-34,'+25 VESSEL','#ff8a8a'); }
+  else if(p.t==='bolt'){ P.ammo=Math.min(P.maxAmmo,P.ammo+8); floatText(P.x,P.y-34,'+8 BOLT','#ffcc66'); }
+  else if(p.t==='wrath'){ G.wrath=Math.min(100,G.wrath+25); floatText(P.x,P.y-34,'+WRATH','#ff9a2a'); }
+  sfx.pick();
+}
+
+/* ---------------- cattails: the SWAMP DAWG transformation ---------------- */
+function growCat(){
+  var W2=G.inCave?CAVE.tw*CAVE.ts:W, H2=G.inCave?CAVE.th*CAVE.ts:H, x=0,y=0,t=0;
+  do{ x=rnd(180,W2-180); y=rnd(200,H2-120); t++; }
+  while(Math.hypot(x-P.x,y-P.y)<380&&t<40);
+  if(G.inCave&&CAVE&&caveSolid(x,y)) return;
+  G.cat={x:x,y:y,grow:0,life:3600,ph:rnd(0,6.28)};
+  banner('\u2622 RADIOACTIVE CATTAILS! \u2622','something sprouts \u2014 find it and eat it',220);
+  sfx.ui();
+}
+function updCat(){
+  if(G.state!=='play') return;
+  if(!G.cat&&tick%1800===0&&Math.random()<.5) growCat();
+  var c=G.cat; if(!c) return;
+  if(c.grow<1) c.grow=Math.min(1,c.grow+.006);
+  else if(--c.life<=0){ G.cat=null; banner('The cattails withered...','maybe next time',120); return; }
+  if(c.grow>=1&&dist(P.x,P.y,c.x,c.y)<46) eatCat(c);
+}
+function eatCat(c){
+  G.cat=null;
+  if(P.hyb){ P.hyb.t=Math.min(2400,P.hyb.t+600); banner('+10s SWAMP DAWG!','the change holds',120); return; }
+  var id=G.spirits.length%HYB.length;
+  P.hyb={id:id,t:1200,max:1200};
+  P.inv=Math.max(P.inv,70); P.hp=Math.min(P.mhp,P.hp+40);
+  var Hh=HYB[id];
+  banner('\u2622 '+Hh.n.toUpperCase()+' \u2622','You are the SWAMP DAWG! E: '+Hh.sp,230);
+  fx(P.x,P.y,'#9be05a',30,6); shake=Math.max(shake,12); sfx.xform();
+}
+function endHyb(){
+  P.hyb=null;
+  banner('Back to normal...','eat more cattails to change again',140);
+  fx(P.x,P.y,'#9be05a',20,5);
+}
+/* E while transformed: the overhaul's hybAbility — severs only, never harms */
+function hybAbility(){
+  if(!P.hyb||P.hcd>0||G.state!=='play') return false;
+  P.hcd=180;
+  var id=P.hyb.id, k;
+  if(id===0){ /* GATOR ROLL: spin, severing everything around */
+    P.spinT=30; P.inv=Math.max(P.inv,34);
+    banner('GATOR ROLL!','the change spins',110);
+  } else if(id===1){ /* HOWL BLAST: radial sever */
+    for(k=ens.length-1;k>=0;k--){ var e=ens[k]; if(dist(P.x,P.y,e.x,e.y)<330) severEnemy(e,3); }
+    for(k=0;k<figs.length;k++){ var f=figs[k]; if(f.state==='bound'&&figVisible(f)&&dist(P.x,P.y,f.x,f.y)<330) sever(f,2,true); }
+    shake=Math.max(shake,10); banner('HOWL BLAST!','corruption shakes loose',110);
+  } else if(id===2){ /* CLAW SLAM: heavy close sever */
+    for(k=ens.length-1;k>=0;k--){ var e2=ens[k]; if(dist(P.x,P.y,e2.x,e2.y)<210) severEnemy(e2,4); }
+    for(k=0;k<figs.length;k++){ var f2=figs[k]; if(f2.state==='bound'&&figVisible(f2)&&dist(P.x,P.y,f2.x,f2.y)<210) sever(f2,3,true); }
+    shake=Math.max(shake,12); banner('CLAW SLAM!','the ground answers',110);
+  } else { /* TRASH STORM: lantern-bolt nova */
+    for(k=0;k<14;k++){ var a=k/14*6.283; pb.push({x:P.x,y:P.y,vx:Math.cos(a)*11,vy:Math.sin(a)*11,life:40}); }
+    banner('TRASH STORM!','the lantern throws sparks',110);
+  }
+  sfx.wrath(); return true;
+}
+
+/* ---------------- caves: the underground layer ---------------- */
+function genCave(){
+  var ts=64, tw=34, th=22, t=new Uint8Array(tw*th), i, x, y;
+  for(i=0;i<t.length;i++) t[i]=1; /* solid */
+  var rooms=[], k;
+  for(k=0;k<7;k++){
+    var rw=irnd(5,9), rh=irnd(4,7), rx=irnd(1,tw-rw-1), ry=irnd(1,th-rh-1);
+    rooms.push({x:rx,y:ry,w:rw,h:rh,cx:rx+rw/2,cy:ry+rh/2});
+  }
+  for(k=0;k<rooms.length;k++){ var r=rooms[k];
+    for(y=r.y;y<r.y+r.h;y++)for(x=r.x;x<r.x+r.w;x++) t[y*tw+x]=0; }
+  for(k=1;k<rooms.length;k++){ /* tunnels between room centers */
+    var a=rooms[k-1], b=rooms[k];
+    x=Math.round(a.cx); y=Math.round(a.cy);
+    while(x!==Math.round(b.cx)){ t[y*tw+x]=0; x+=Math.sign(b.cx-x); }
+    while(y!==Math.round(b.cy)){ t[y*tw+x]=0; y+=Math.sign(b.cy-y); }
+  }
+  /* cache room = farthest from entrance room */
+  var far=1, fd=0;
+  for(k=1;k<rooms.length;k++){
+    var dd=Math.hypot(rooms[k].cx-rooms[0].cx,rooms[k].cy-rooms[0].cy);
+    if(dd>fd){fd=dd;far=k}
+  }
+  /* torches on walls of rooms */
+  var torches=[];
+  for(k=0;k<rooms.length;k++){ var rr=rooms[k], n=irnd(1,2);
+    for(i=0;i<n;i++){ torches.push({x:(rr.cx+rnd(-rr.w,rr.w)/2)*ts, y:(rr.y+0.5)*ts, ph:rnd(0,6.28)}); } }
+  /* chests: two mossy, one old cache in the far room */
+  var chests=[
+    {x:(rooms[2%rooms.length].cx)*ts,y:(rooms[2%rooms.length].cy)*ts,t:'mossy'},
+    {x:(rooms[4%rooms.length].cx)*ts,y:(rooms[4%rooms.length].cy)*ts,t:'mossy'},
+    {x:rooms[far].cx*ts,y:rooms[far].cy*ts,t:'cache'}
+  ];
+  return {ts:ts,tw:tw,th:th,t:t,rooms:rooms,torches:torches,chests:chests,far:far,
+          name:'THE SMUGGLER\u2019S TUNNEL', sub:'below the bayou'};
+}
+function caveSolid(px,py){
+  var tx=Math.floor(px/CAVE.ts), ty=Math.floor(py/CAVE.ts);
+  if(tx<0||ty<0||tx>=CAVE.tw||ty>=CAVE.th) return true;
+  return CAVE.t[ty*CAVE.tw+tx]===1;
+}
+function spawnCaveEnemies(){
+  var types=['rat','snake','bat','wisp','scorp','skeeter','bomber','rat','snake','bat','wisp','scorp'];
+  for(var k=1;k<CAVE.rooms.length;k++){
+    var r=CAVE.rooms[k], n=k===CAVE.far?3:2;
+    for(var i=0;i<n;i++){
+      var x=(r.x+rnd(1,r.w-1))*CAVE.ts, y=(r.y+rnd(1,r.h-1))*CAVE.ts;
+      spawnEnemy(types[(k*3+i)%types.length],x,y);
+    }
+  }
+  var fr=CAVE.rooms[CAVE.far];
+  spawnEnemy('brute',fr.cx*CAVE.ts,fr.cy*CAVE.ts); /* the tunnel's keeper */
+}
+function enterCave(i){
+  TOP={figs:figs,hsList:hsList,lockList:lockList,pb:pb,eb:eb,parts:parts,fl:fl,pk:pk,floaters:floaters,ens:ens,
+       camx:cam.x,camy:cam.y};
+  G.caveIdx=i;
+  CAVE=genCave();
+  figs=[];hsList=[];lockList=[];pb=[];eb=[];fl=[];pk=[];floaters=[];ens=[];
+  pKillAll();
+  G.inCave=true;
+  var r=CAVE.rooms[0];
+  P.x=r.cx*CAVE.ts; P.y=r.cy*CAVE.ts; P.vx=0; P.vy=0; P.inv=Math.max(P.inv,60);
+  PET.x=P.x-30; PET.y=P.y+20;
+  hsList.push({id:'caveout',x:P.x,y:P.y-50,label:'Climb back up',exitCave:true,examined:false,
+    lines:['Daylight, far above. (examine again to climb back up)']});
+  CAVE.chests.forEach(function(ch,idx){
+    var cid=ch.t==='cache'?'cache':'cchest'+idx;
+    hsList.push({id:cid,x:ch.x,y:ch.y,label:ch.t==='cache'?'Old cache':'Mossy chest',chest:idx,examined:false,
+      lines:['You pry it open.']});
+  });
+  spawnCaveEnemies();
+  G.wipe={t:0,max:36}; /* ink-wipe down into the dark */
+  /* a bound runner waits in the deep dark — action beats can free souls too */
+  figs.push({id:'caverunner',x:CAVE.rooms[CAVE.far].cx*CAVE.ts+60,y:CAVE.rooms[CAVE.far].cy*CAVE.ts,
+    chains:2,maxChains:2,minor:true,major:false,hidden:null,label:'the drowned runner',
+    bind:['A runner for the contraband boats, bound down here in the dark where no one would look.'],
+    state:'bound',ph:rnd(0,6.28),r:20,kneelT:0,fl:0,ac:0,freedT:0,spd:.85});
+  G.cat=null;
+  if(Math.random()<.6) growCat();
+  cam.x=P.x-VW/2; cam.y=P.y-VH/2;
+  banner('\u25BC '+CAVE.name,'the action is down here \u2014 sever corruption, find the cache',220);
+  sfx.ui();
+}
+function exitCave(){
+  figs=TOP.figs;hsList=TOP.hsList;lockList=TOP.lockList;pb=TOP.pb;eb=TOP.eb;parts=TOP.parts;
+  fl=TOP.fl;pk=TOP.pk;floaters=TOP.floaters;ens=TOP.ens;
+  cam.x=TOP.camx;cam.y=TOP.camy;
+  CAVE=null;TOP=null;G.inCave=false;G.cat=null;
+  G.wipe={t:0,max:36}; /* ink-wipe back up into the light */
+  var e=G.ent[G.caveIdx||0];
+  P.x=e.x;P.y=e.y+70;P.vx=0;P.vy=0;P.inv=Math.max(P.inv,60);P.entCd=90;
+  PET.x=P.x-30;PET.y=P.y;
+  banner('\u25B2 TOPSIDE','the bayou air \u2014 the story waits',140);
+  sfx.ui();
+}
+function openChest(h){
+  var ch=CAVE.chests[h.chest];
+  if(ch.t==='cache'){
+    G.flags.ledgerPage=true;
+    banner('THE MISSING PAGE','the smuggler\u2019s last words',220);
+    say(['The missing page of the ledger, folded into oilcloth:','"The amber came up out of the water and said: stay. I stayed."','"But the lantern \u2014 I lit it every night the stacks were burning, waiting on a son who never came home."','"If anyone reads this: I was never waiting for the amber to let go. I was waiting to be remembered."'],
+      function(){ say(['Now you know the true words. Climb back up.']); });
+    sfx.loose();
+  } else {
+    var roll=Math.random();
+    if(roll<.4){ drop(h.x,h.y,'heart'); drop(h.x,h.y,'bolt'); }
+    else if(roll<.7){ drop(h.x,h.y,'wrath'); drop(h.x,h.y,'bolt'); }
+    else { G.wrath=Math.min(100,G.wrath+40); P.ammo=Math.min(P.maxAmmo,P.ammo+8); }
+    banner('Cache opened','the tunnel provides',120);
+    sfx.pick();
+  }
+  floaters.push({x:h.x,y:h.y-40,t:ch.t==='cache'?'LEDGER PAGE FOUND':'picked clean',col:'#ffd23f',life:90});
+}
+
+/* ---------------- player actions ---------------- */
+function melee(){
+  if(G.state!=='play'||P.cd>0) return;
+  var wDmg = P.wrathT>0?2:1;
+  P.swingN++;
+  var s=P.cmb%3;
+  P.cd = s===2?26:15;
+  P.cmbT=40; P.cmb++;
+  P.swing=1; P.swingMax=s===2?26:15;
+  P.swingAng=P.aim; P.swDir=1; P.swArc=s===2?5.6:2.6;
+  sfx.swing();
+  var dashStrike = P.dashT>0;
+  var range = dashStrike?150:100;
+  var arc = s===2?6.29:2.8;
+  var i, hit=false;
+  var hmult=P.hyb?HYB[P.hyb.id].dmg:1;
+  for(i=0;i<figs.length;i++){
+    var f=figs[i];
+    if(f.state!=='bound'||!figVisible(f)) continue;
+    var d=dist(P.x,P.y,f.x,f.y);
+    if(d>f.r+range) continue;
+    var a=Math.atan2(f.y-P.y,f.x-P.x), da=Math.abs(angDiff(a,P.aim));
+    if(da<arc/2||d<40){
+      var n=wDmg;
+      if(s===2) n+=1;                    /* spin finisher severs deeper */
+      if(dashStrike) n+=1;               /* dash-strike */
+      if(has('courage')&&bond()>=.5&&(P.swingN%3===0)){ n+=1; G.spiritFlash={id:'courage',t:24}; }  /* courage: every third swing */
+      sever(f,Math.max(1,Math.round(n*hmult)));
+      hit=true;
+    }
+  }
+  /* amber creatures: strikes sever their corruption, never their flesh */
+  for(i=0;i<ens.length;i++){
+    var e=ens[i];
+    var d2=dist(P.x,P.y,e.x,e.y);
+    if(d2>e.r+range) continue;
+    var a2=Math.atan2(e.y-P.y,e.x-P.x), da2=Math.abs(angDiff(a2,P.aim));
+    if(da2<arc/2||d2<40){
+      var n2=Math.max(1,Math.round(wDmg*hmult));
+      if(s===2) n2+=1;
+      if(dashStrike) n2+=1;
+      severEnemy(e,n2);
+      hit=true;
+    }
+  }
+  if(hit) shake=Math.max(shake,3);
+}
+function angDiff(a,b){ var d=a-b; while(d>Math.PI)d-=6.283; while(d<-Math.PI)d+=6.283; return d; }
+function shoot(){
+  if(G.state!=='play'||P.shCd>0||P.ammo<=0) return;
+  P.ammo--; P.shCd=30; P.shotT=8; sfx.bolt();
+  var sp=11;
+  pb.push({x:P.x+Math.cos(P.aim)*24,y:P.y+Math.sin(P.aim)*24,
+    vx:Math.cos(P.aim)*sp,vy:Math.sin(P.aim)*sp,life:90});
+}
+function dash(){
+  if(G.state!=='play'||P.dashCh<=0||P.dashT>0) return;
+  P.dashCh--; P.dashCd=55; P.dashT=16; P.inv=Math.max(P.inv,18);
+  var a=P.moving?Math.atan2(P.vy,P.vx):(P.dir>0?0:Math.PI);
+  if(Math.abs(inp.jx)+Math.abs(inp.jy)>.2) a=Math.atan2(inp.jy,inp.jx);
+  P.dashDx=Math.cos(a); P.dashDy=Math.sin(a);
+  dust(P.x,P.y,6); sfx.swing();
+}
+function contextE(){
+  if(G.state!=='play') return;
+  if(P.hyb){ hybAbility(); return; }
+  var h=nearestHs(P.x,P.y,110);
+  if(h){ examine(h.id); return; }
+  sensePulse();
+}
+function figVisible(f){
+  if(f.hidden && !G.lockFlags[f.hidden]) return false;
+  return true;
+}
+function banner(t,s,life){ bn={t:t,s:s||'',life:life||150,max:life||150}; }
+/* ---------------- pooled particles ---------------- */
+var pCur=0;
+function pAlloc(){
+  for(var k=0;k<parts.length;k++){ pCur=(pCur+1)%parts.length; var p=parts[pCur]; if(!p.on) return p; }
+  return null; /* pool full: oldest drops, no allocation, no leak */
+}
+function pKillAll(){ for(var i=0;i<parts.length;i++) parts[i].on=false; }
+function emit(kind,x,y,o){
+  var p=pAlloc(); if(!p) return null;
+  o=o||{};
+  p.on=true; p.kind=kind; p.x=x; p.y=y;
+  p.vx=o.vx!=null?o.vx:rnd(-1,1); p.vy=o.vy!=null?o.vy:rnd(-1,1);
+  p.life=p.max=o.life||40; p.sz=o.sz||4; p.col=o.col||'#fff';
+  p.grav=o.grav||0; p.drag=o.drag!=null?o.drag:.96; p.grow=o.grow||0;
+  p.spin=o.spin||0; p.rot=o.rot||0; p.amb=!!o.amb; p.add=o.add!=null?o.add:true;
+  return p;
+}
+/* burst kinds: the money-shot emitters */
+function burst(x,y,kind){
+  var i,a,sp;
+  if(kind==='sever'){ /* amber shards + sparks on a chain break */
+    for(i=0;i<10;i++){a=rnd(0,6.283);sp=rnd(2,7);emit('shard',x,y,{vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-2,col:'#ffb02e',life:rnd(24,50),sz:rnd(3,6),grav:.25,add:true});}
+    for(i=0;i<8;i++){a=rnd(0,6.283);sp=rnd(1,5);emit('spark',x,y,{vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,col:'#fff2a8',life:rnd(18,36),sz:rnd(2,4),add:true});}
+    emit('ring',x,y,{life:22,sz:6,grow:5,col:'#ffd23f'});
+  } else if(kind==='cleanse'){ /* corruption coming clean: rising motes */
+    for(i=0;i<14;i++) emit('mote',x+rnd(-16,16),y+rnd(-10,10),{vx:rnd(-.6,.6),vy:rnd(-2.4,-1),col:pick(['#fff2a8','#ffb02e','#ffe9c0']),life:rnd(40,80),sz:rnd(2,5),add:true});
+    emit('ring',x,y,{life:30,sz:8,grow:3,col:'#fff2a8'});
+  } else if(kind==='pickup'){ /* magnet sparkle */
+    for(i=0;i<8;i++){a=rnd(0,6.283);emit('spark',x,y,{vx:Math.cos(a)*3,vy:Math.sin(a)*3-2,col:'#ffe9a0',life:rnd(16,30),sz:rnd(2,3),add:true});}
+  } else if(kind==='wrath'){ /* amber shockwave */
+    emit('ring',x,y,{life:34,sz:10,grow:9,col:'#ff9a2a'});
+    for(i=0;i<16;i++){a=rnd(0,6.283);sp=rnd(3,8);emit('spark',x,y,{vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,col:'#ff7a1a',life:rnd(20,40),sz:rnd(2,5),add:true});}
+  } else if(kind==='spirit'){ /* loosing: light pillar + rising glyphs */
+    for(i=0;i<6;i++) emit('pillar',x+rnd(-14,14),y+rnd(-40,10),{vy:rnd(-3,-2),col:'#fff2a8',life:rnd(30,50),sz:rnd(4,7),add:true});
+    for(i=0;i<7;i++) emit('glyph',x+rnd(-24,24),y-rnd(0,60),{vy:rnd(-1.6,-.8),col:'#ffe9c0',life:rnd(50,90),sz:rnd(5,9),add:true});
+    emit('ring',x,y-30,{life:40,sz:10,grow:4,col:'#fff2a8'});
+  } else if(kind==='chain'){ /* flung chain segments */
+    for(i=0;i<10;i++){a=rnd(-2.6,-.5);sp=rnd(2,7);emit('seg',x,y,{vx:Math.cos(a)*sp+rnd(-2,2),vy:Math.sin(a)*sp,col:'#c98a2a',life:rnd(30,60),sz:rnd(4,8),grav:.35,spin:rnd(-.4,.4),rot:rnd(0,6.28),add:false});}
+  } else if(kind==='bark'){ emit('ring',x,y,{life:26,sz:8,grow:6,col:'#9be05a'});
+  } else if(kind==='scent'){ emit('mote',x,y,{vx:rnd(-.4,.4),vy:rnd(-1.2,-.6),col:'#bfe8ff',life:50,sz:3,add:true});
+  }
+}
+/* legacy callers keep working */
+function fx(x,y,col,n,spd){
+  for(var i=0;i<n;i++) emit('spark',x,y,{vx:rnd(-spd,spd),vy:rnd(-spd,spd),col:col,life:rnd(20,44),sz:rnd(2,5),add:true});
+}
+function dust(x,y,n){ fx(x,y,'#8a7a5a',n,2); }
+function lanternA(){ return (0.14+0.045*Math.sin(tick*.05)+0.015*Math.sin(tick*.13))*FX.glow; }
+function fxZoom(){
+  if(G.cine&&G.cine.kind==='love') return 1+.16*(G.cine.t/G.cine.max)*FX.zoomAmp;
+  if(G.cine) return 1+.05;
+  return 1;
+}
+function drawImageSafe(img,x,y,w,h){ if(!img) return; if(w) cx.drawImage(img,x,y,w,h); else cx.drawImage(img,x,y); }
+
+/* ---------------- pre-rendered sprites (built once, never per-frame) ---------------- */
+var SPR={};
+function radialSprite(s,rgb,peak){
+  var c=document.createElement('canvas'); c.width=c.height=s;
+  var g=c.getContext('2d'), gr=g.createRadialGradient(s/2,s/2,4,s/2,s/2,s/2);
+  gr.addColorStop(0,'rgba('+rgb+','+(peak||.55)+')'); gr.addColorStop(1,'rgba('+rgb+',0)');
+  g.fillStyle=gr; g.fillRect(0,0,s,s); return c;
+}
+function moonSprite(){
+  var s=140, c=document.createElement('canvas'); c.width=c.height=s;
+  var g=c.getContext('2d'), gr=g.createRadialGradient(s/2,s/2,8,s/2,s/2,s/2);
+  gr.addColorStop(0,'rgba(220,232,255,.5)'); gr.addColorStop(.45,'rgba(200,215,245,.18)'); gr.addColorStop(1,'rgba(200,215,245,0)');
+  g.fillStyle=gr; g.fillRect(0,0,s,s);
+  g.fillStyle='#e8eefc'; g.beginPath(); g.arc(s/2,s/2,26,0,6.283); g.fill();
+  g.fillStyle='rgba(170,185,215,.5)';
+  g.beginPath(); g.arc(s/2-8,s/2-4,7,0,6.283); g.fill();
+  g.beginPath(); g.arc(s/2+9,s/2+8,5,0,6.283); g.fill();
+  return c;
+}
+function vigSprite(){
+  var c=document.createElement('canvas'); c.width=VW; c.height=VH;
+  var g=c.getContext('2d'), gr=g.createRadialGradient(VW/2,VH/2,Math.min(VW,VH)*.35,VW/2,VH/2,Math.max(VW,VH)*.75);
+  gr.addColorStop(0,'rgba(0,0,0,0)'); gr.addColorStop(1,'rgba(0,0,0,.55)');
+  g.fillStyle=gr; g.fillRect(0,0,VW,VH); return c;
+}
+function stripSprite(w,h,paint){
+  var c=document.createElement('canvas'); c.width=w; c.height=h;
+  paint(c.getContext('2d'),w,h); return c;
+}
+function drawFarStrip(g,w,h){ /* far cypress silhouettes */
+  g.clearRect(0,0,w,h);
+  for(var i=0;i<26;i++){
+    var x=hash(i,3)*w, th=20+hash(i,5)*40, ch=60+hash(i,7)*90;
+    g.fillStyle='rgba(6,14,12,.9)';
+    g.fillRect(x-6,h-ch,th,ch);
+    g.beginPath(); g.ellipse(x,h-ch,th*2.2,ch*.55,0,0,6.283); g.fill();
+  }
+}
+function drawMidStrip(g,w,h){ /* drifting canopy shadow: shacks + hanging moss */
+  g.clearRect(0,0,w,h);
+  for(var i=0;i<18;i++){
+    var x=hash(i,11)*w, bw=40+hash(i,13)*70, bh=30+hash(i,17)*50;
+    g.fillStyle='rgba(8,18,14,.85)';
+    g.fillRect(x,h-bh-40,bw,bh);
+    g.beginPath(); g.moveTo(x-8,h-bh-40); g.lineTo(x+bw/2,h-bh-58); g.lineTo(x+bw+8,h-bh-40); g.fill();
+  }
+  g.strokeStyle='rgba(20,34,22,.8)'; g.lineWidth=3;
+  for(var j=0;j<40;j++){ var mx=hash(j,23)*w, ml=20+hash(j,29)*60, my=hash(j,31)*h*.4;
+    g.beginPath(); g.moveTo(mx,my); g.lineTo(mx+Math.sin(j)*4,my+ml); g.stroke(); }
+}
+function drawReedStrip(g,w,h){ /* near foreground reeds the camera pushes through */
+  g.clearRect(0,0,w,h);
+  for(var i=0;i<120;i++){
+    var x=hash(i,37)*(w+40)-20, rh=60+hash(i,41)*140, lean=Math.sin(i*1.7)*18;
+    g.strokeStyle='rgba(14,40,26,.94)'; g.lineWidth=5;
+    g.beginPath(); g.moveTo(x,h); g.quadraticCurveTo(x+lean*.4,h-rh*.6,x+lean,h-rh); g.stroke();
+    g.fillStyle='rgba(60,90,40,.92)';
+    g.beginPath(); g.ellipse(x+lean,h-rh,7,16,lean*.01,0,6.283); g.fill();
+  }
+}
+function drawCaveFarStrip(g,w,h){ /* stalactite silhouettes */
+  g.clearRect(0,0,w,h);
+  g.fillStyle='rgba(4,5,6,.95)';
+  for(var i=0;i<30;i++){
+    var x=hash(i,43)*w, sw=20+hash(i,47)*46, sl=40+hash(i,53)*120;
+    g.beginPath(); g.moveTo(x-sw/2,0); g.lineTo(x+sw/2,0); g.lineTo(x,sl); g.fill();
+  }
+}
+function makeSprites(){
+  if(HEADLESS) return;
+  SPR.glow=radialSprite(256,'255,210,120');
+  SPR.glowO=radialSprite(256,'255,170,80');
+  SPR.moon=moonSprite();
+  SPR.vig=vigSprite();
+  SPR.sky=stripSprite(1400,VH,drawFarStrip);
+  SPR.mid=stripSprite(1400,VH,drawMidStrip);
+  SPR.reed=stripSprite(1400,220,drawReedStrip);
+  SPR.cavefar=stripSprite(1400,300,drawCaveFarStrip);
+  var g=document.createElement('canvas').getContext('2d');
+  var lg=g.createLinearGradient(0,0,0,VH);
+  lg.addColorStop(0,'#0a1a16'); lg.addColorStop(1,'#050d0a');
+  SPR.skyG=lg;
+}
+/* parallax sky (screen space, behind everything) */
+function drawSky(){
+  var inCave=G&&G.inCave&&CAVE;
+  if(inCave){ cx.fillStyle='#030304'; cx.fillRect(0,0,VW,VH); return; }
+  if(SPR.skyG){ cx.fillStyle=SPR.skyG; cx.fillRect(0,0,VW,VH); }
+  else { cx.fillStyle='#06120f'; cx.fillRect(0,0,VW,VH); }
+}
+/* night: moon + twinkling stars over the bayou once the stacks are guttered */
+function drawNightSky(){
+  drawImageSafe(SPR.moon,VW-170,40,140,140);
+  for(var i=0;i<46;i++){
+    var sx=hash(i,7)*VW, sy=hash(i,13)*VH*.55;
+    cx.globalAlpha=.25+.45*Math.abs(Math.sin(tick*.04+i*1.7));
+    circ(sx,sy,1.3,'#fffef0');
+  }
+  cx.globalAlpha=1;
+}
+/* foreground parallax: reeds below (surface) / stalactites above (cave) */
+function drawForeground(){
+  var i,rx;
+  if(G.inCave&&CAVE){
+    rx=-((cam.x*.3)%1400); if(rx>0)rx-=1400;
+    for(i=0;i<2;i++) drawImageSafe(SPR.cavefar,rx+i*1400,-10);
+  } else {
+    rx=-((cam.x*.45)%1400); if(rx>0)rx-=1400;
+    for(i=0;i<2;i++) drawImageSafe(SPR.reed,rx+i*1400,VH-190);
+  }
+}
+/* ink-wipe transition */
+function drawWipe(){
+  if(!G.wipe) return;
+  var wp=G.wipe.t/G.wipe.max, cov=wp<.5?wp*2:(1-wp)*2;
+  var iw=Math.round(VW/2*cov), wy, wob;
+  rect(0,0,iw,VH,'#020202'); rect(VW-iw,0,iw,VH,'#020202');
+  cx.fillStyle='#020202';
+  for(wy=0;wy<VH;wy+=24){
+    wob=Math.sin(wy*.05+tick*.3)*10*cov;
+    rect(iw-8+wob,wy,16,24,'#020202'); rect(VW-iw-8-wob,wy,16,24,'#020202');
+  }
+}
+/* gathered spirits orbit Dean as glowing wisps with trailing ribbons */
+function drawSpirits(){
+  var n=G.spirits.length; if(!n) return;
+  for(var i=0;i<n;i++){
+    var id=G.spirits[i], sp=SP[id];
+    var a=tick*.03+i*6.283/n;
+    var sx=P.x+Math.cos(a)*54, sy=P.y-10+Math.sin(a)*18;
+    var tr=G.spiritTrail[id]; if(!tr) tr=G.spiritTrail[id]=[];
+    tr.push({x:sx,y:sy}); if(tr.length>8)tr.shift();
+    cx.globalCompositeOperation='lighter';
+    for(var k=0;k<tr.length;k++){
+      cx.globalAlpha=(k/tr.length)*.35;
+      circ(tr[k].x,tr[k].y,3,sp.c);
+    }
+    var hot=G.spiritFlash&&G.spiritFlash.id===id&&G.spiritFlash.t>0;
+    cx.globalAlpha=hot?.95:.75; circ(sx,sy,hot?11:7,sp.c);
+    cx.globalAlpha=.9; circ(sx,sy,3.5,'#fff');
+    cx.globalAlpha=1; cx.globalCompositeOperation='source-over';
+  }
+}
+/* loosing cinematic driver */
+function updCine(){
+  if(!G.cine) return;
+  var cn=G.cine; cn.t++;
+  var cf=figById(G.looseFig);
+  if(cn.kind==='love'&&cf){
+    if(cn.t%6===0) emit('pillar',cf.x+rnd(-16,16),cf.y-30,{vy:rnd(-3,-2),col:'#fff2a8',life:rnd(30,50),sz:rnd(4,7),add:true});
+    if(cn.t%12===0) emit('glyph',cf.x+rnd(-24,24),cf.y-rnd(0,60),{vy:rnd(-1.6,-.8),col:'#ffe9c0',life:rnd(50,90),sz:rnd(5,9),add:true});
+  } else if(cn.kind==='compel'&&cf){
+    if(cn.t===10||cn.t===46){
+      shake=Math.max(shake,8);
+      emit('ring',cf.x,cf.y,{life:26,sz:14,grow:7,col:'#ff7a1a'});
+    }
+  }
+  if(cn.t>=cn.max) G.cine=null;
+}
+function drawParticles(){
+  var i,p,sx,sy,a;
+  for(i=0;i<parts.length;i++){
+    p=parts[i]; if(!p.on) continue;
+    sx=p.x; sy=p.y;
+    if(sx<cam.x-80||sx>cam.x+VW+80||sy<cam.y-80||sy>cam.y+VH+80) continue;
+    a=clamp(p.life/(p.max*.5),0,1);
+    if(p.add) cx.globalCompositeOperation='lighter';
+    if(p.kind==='ring'){
+      cx.globalAlpha=a*.9; cx.strokeStyle=p.col; cx.lineWidth=3;
+      cx.beginPath(); cx.arc(sx,sy,Math.max(1,p.sz),0,6.283); cx.stroke();
+    } else if(p.kind==='seg'){
+      cx.globalAlpha=Math.min(1,a*1.4); cx.fillStyle=p.col;
+      cx.save(); cx.translate(sx,sy); cx.rotate(p.rot||0);
+      cx.fillRect(-p.sz,-p.sz*.32,p.sz*2,p.sz*.64); cx.restore();
+    } else if(p.kind==='glyph'){
+      cx.globalAlpha=a; cx.fillStyle=p.col;
+      cx.save(); cx.translate(sx,sy); cx.rotate(.785);
+      cx.fillRect(-p.sz/2,-p.sz/2,p.sz,p.sz); cx.restore();
+    } else if(p.kind==='pillar'){
+      cx.globalAlpha=a*.7; cx.fillStyle=p.col;
+      cx.fillRect(sx-p.sz/2,sy-40,p.sz,44);
+    } else if(p.kind==='mist'){
+      cx.globalAlpha=a*.14; cx.fillStyle=p.col;
+      cx.beginPath(); cx.ellipse(sx,sy,p.sz,p.sz*.4,0,0,6.283); cx.fill();
+    } else if(p.kind==='firefly'){
+      cx.globalAlpha=(.4+.6*Math.abs(Math.sin(tick*.1+p.x)))*a; cx.fillStyle=p.col;
+      cx.beginPath(); cx.arc(sx,sy,p.sz,0,6.283); cx.fill();
+    } else {
+      cx.globalAlpha=a; cx.fillStyle=p.col;
+      cx.beginPath(); cx.arc(sx,sy,Math.max(.5,p.sz*.7),0,6.283); cx.fill();
+    }
+    cx.globalAlpha=1;
+  }
+  cx.globalCompositeOperation='source-over';
+}
+function floatText(x,y,t,col){ floaters.push({x:x,y:y,t:t,col:col,life:70}); }
+
+/* ---------------- update ---------------- */
+function inWater(x,y){
+  return (x>1900&&x<2350&&y>1150) || (x>300&&x<800&&y>1150);
+}
+function updPlayer(){
+  var ix=0,iy=0,i;
+  if(keys['a']||keys['arrowleft'])ix--;
+  if(keys['d']||keys['arrowright'])ix++;
+  if(keys['w']||keys['arrowup'])iy--;
+  if(keys['s']||keys['arrowdown'])iy++;
+  var m=Math.hypot(ix,iy); if(m>0){ix/=m;iy/=m}
+  ix+=inp.jx; iy+=inp.jy; m=Math.hypot(ix,iy); if(m>1){ix/=m;iy/=m;m=1}
+  var sp0=Math.hypot(P.vx,P.vy);
+  /* momentum: keep running to build speed, hard turns skid (overhaul feel) */
+  if(m>.2){
+    var dt2=(ix*P.vx+iy*P.vy)/(Math.max(sp0,.01)*m);
+    if(sp0>2.4&&dt2<-.35&&P.dashT<=0){P.run*=.4;P.skid=10;dust(P.x,P.y+21,5)}
+    else P.run=Math.min(1,P.run+.018);
+  } else P.run=Math.max(0,P.run-.06);
+  var spd=3.1*(1+.28*P.run)*(P.wrathT>0?1.25:1)*(P.exh>0?.75:1);
+  if(P.hyb) spd*=HYB[P.hyb.id].spd;
+  if(inWater(P.x,P.y)) spd*=.82;
+  if(P.dashT>0){
+    P.dashT--; P.vx=P.dashDx*11; P.vy=P.dashDy*11;
+    emit('spark',P.x+rnd(-8,8),P.y+10+rnd(-8,8),{vx:-P.dashDx*rnd(1,3),vy:-P.dashDy*rnd(1,3),col:'#bfe8ff',life:24,sz:3,add:true});
+  } else {
+    var ac2=(m>.1?(P.skid>0?.12:.22):.32);
+    P.vx+=(ix*spd-P.vx)*ac2; P.vy+=(iy*spd-P.vy)*ac2;
+  }
+  var W2=G.inCave?CAVE.tw*CAVE.ts:W, H2=G.inCave?CAVE.th*CAVE.ts:H;
+  P.x=clamp(P.x+P.vx,20,W2-20); P.y=clamp(P.y+P.vy,60,H2-60);
+  if(G.inCave&&CAVE){ /* tunnel walls hold */
+    var pr2=18;
+    if(caveSolid(P.x-pr2,P.y)||caveSolid(P.x+pr2,P.y)){ P.x-=P.vx; P.vx=0; }
+    if(caveSolid(P.x,P.y-pr2)||caveSolid(P.x,P.y+pr2)){ P.y-=P.vy; P.vy=0; }
+  }
+  var sp1=Math.hypot(P.vx,P.vy);
+  P.moving=sp1>.5;
+  if(P.moving){ P.step+=.2+sp1*.04; if(tick%7===0&&sp1>2) dust(P.x,P.y+21,1); }
+  if(ix!==0) P.dir=ix>0?1:-1;
+  /* aim: nearest bound figure, else movement, else mouse */
+  var tg=nearestFig(P.x,P.y,360);
+  if(!HEADLESS&&mouse.down&&!isTouch){ P.aim=Math.atan2(mouse.y+cam.y-P.y,mouse.x+cam.x-P.x); }
+  else if(tg) P.aim=Math.atan2(tg.y-P.y,tg.x-P.x);
+  else if(P.moving) P.aim=Math.atan2(P.vy,P.vx);
+  if(Math.abs(Math.cos(P.aim))>.3) P.dir=Math.cos(P.aim)>0?1:-1;
+  var ks=['cd','shCd','inv','dashCd','swing','shotT','hurtT','skid','cmbT','hcd','squash','dashFlash'];
+  for(i=0;i<ks.length;i++) if(P[ks[i]]>0) P[ks[i]]--;
+  if(P.spinT>0){ /* GATOR ROLL: spinning sever */
+    P.spinT--;
+    if(P.spinT%12===0) emit('ring',P.x,P.y,{life:18,sz:60,grow:4,col:'#9be05a'});
+    if(P.spinT%6===0){
+      var hm=P.hyb?HYB[P.hyb.id].dmg:1;
+      for(var si=0;si<ens.length;si++){ var se=ens[si]; if(dist(P.x,P.y,se.x,se.y)<100) severEnemy(se,Math.max(1,Math.round(hm))); }
+      for(var sf=0;sf<figs.length;sf++){ var sff=figs[sf]; if(sff.state==='bound'&&figVisible(sff)&&dist(P.x,P.y,sff.x,sff.y)<100) sever(sff,Math.max(1,Math.round(hm)),true); }
+      fx(P.x,P.y,'#9be05a',3,4);
+    }
+  }
+  if(P.hyb){ /* the change is temporary */
+    if(--P.hyb.t<=0) endHyb();
+  }
+  if(P.swing>0&&--P.swing<=0){/* swing anim done */}
+  if(P.dashCh<2&&P.dashCd<=0){ P.dashCh++; P.dashFlash=18; if(P.dashCh<2) P.dashCd=55; }
+  if(P.cmbT>0&&--P.cmbT===0) P.cmb=0;
+  if(P.wrathT>0){
+    if(--P.wrathT===0){ P.exh=180; say(['EXHAUSTED \u2014 the amber settles.']); }
+  }
+  if(P.exh>0) P.exh--;
+  if(has('mercy')&&tick%120===0&&P.hp<P.mhp) P.hp=Math.min(P.mhp,P.hp+1);
+  if(has('patience')&&tick%120===0&&G.taint>0) G.taint=Math.max(0,G.taint-1);
+  /* gathered spirits speak, now and then */
+  if(G.spirits.length&&tick%840===0&&Math.random()<.6&&!captionBusy()){
+    var spk=pick(G.spirits);
+    sayAs(SP[spk].n.toUpperCase(),['\u201C'+pick(VOICE[spk])+'\u201D']);
+  }
+  /* auto attacks from held inputs */
+  if(keys[' ']||inp.atk) melee();
+  if(keys['f']||inp.bolt) shoot();
+  /* camera */
+  var tx=P.x-VW/2+P.vx*12, ty=P.y-VH/2+P.vy*12;
+  cam.x+=(tx-cam.x)*.12; cam.y+=(ty-cam.y)*.12;
+  cam.x=clamp(cam.x,0,Math.max(0,W-VW)); cam.y=clamp(cam.y,0,Math.max(0,H-VH));
+}
+function nearestFig(x,y,maxD){
+  var best=null,bd=maxD||1e9;
+  for(var i=0;i<figs.length;i++){
+    var f=figs[i]; if(f.state!=='bound'||!figVisible(f)) continue;
+    var d=dist(x,y,f.x,f.y);
+    if(d<bd){bd=d;best=f}
+  }
+  return best;
+}
+function updPet(){
+  var s=senseInfo();
+  if(PET.barkT>0) PET.barkT--;
+  if(PET.markT>0) PET.markT--;
+  /* the Dawg faces the nearest hidden thing */
+  if(s.target){ var h=hsById(s.target); if(h) PET.face=h.x>=PET.x?1:-1; }
+  else if(Math.abs(P.x-PET.x)>4) PET.face=P.x>PET.x?1:-1;
+  if(s.near&&PET.barkT<=0){ PET.barkT=180; sfx.bark(); }
+  /* pet nips at nearby bound figures' chains */
+  var tg=nearestFig(PET.x,PET.y,240), tx, ty;
+  if(tg&&dist(P.x,tg.x,P.y,tg.y)<420){ tx=tg.x; ty=tg.y; }
+  else { tx=P.x-P.dir*44; ty=P.y+30; }
+  var dx=tx-PET.x, dy=ty-PET.y, d=Math.hypot(dx,dy), sp=3.1;
+  if(d>(tg?30:16)){ var st=Math.min(sp,d); PET.x+=dx/d*st; PET.y+=dy/d*st; }
+  if(dist(PET.x,PET.y,P.x,P.y)>460){ PET.x=P.x-30; PET.y=P.y+20; }
+  PET.mv=dist(PET.x,PET.y,PET.lx,PET.ly); PET.lx=PET.x; PET.ly=PET.y;
+  /* sniff wisps drift toward the hidden thing when the Dawg smells something */
+  if(s.near&&s.target&&tick%24===0){
+    var sh=hsById(s.target);
+    if(sh) emit('scent',PET.x+PET.face*20,PET.y-10,{vx:(sh.x>PET.x?1:-1)*rnd(.5,1),vy:-.4,col:'#bfe8ff',life:44,sz:3,add:true});
+  }
+  if(PET.atkCd>0) PET.atkCd--;
+  if(tg&&PET.atkCd<=0&&dist(PET.x,PET.y,tg.x,tg.y)<tg.r+30){
+    sever(tg,1,true); PET.atkCd=110;
+    fx(tg.x,tg.y,'#e0a060',4,3);
+  }
+}
+function updFigs(){
+  for(var i=0;i<figs.length;i++){
+    var f=figs[i];
+    if(f.fl>0) f.fl--;
+    if(f.ac>0) f.ac--;
+    if(f.state==='bound'&&f.minor){
+      var dx=P.x-f.x, dy=P.y-f.y, d=Math.hypot(dx,dy)||1;
+      if(d<420){ f.x+=dx/d*f.spd; f.y+=dy/d*f.spd*.8; }
+      f.x=clamp(f.x,40,W-40); f.y=clamp(f.y,80,H-40);
+      if(d<f.r+16&&f.ac<=0){ hurtVessel(has('steadfast')?6:8); f.ac=50; }
+    } else if(f.state==='kneel'){
+      f.kneelT++;
+      if(!f.major&&f.kneelT>70){
+        /* minor soul rises freed and walks off */
+        f.state='freed'; f.freedT=0;
+        G.tally.freed++; G.grace=Math.min(100,G.grace+10);
+        sfx.loose();
+        say(['The chains fall away like dry leaves. The '+f.label+' stands, lighter than air, and walks east into the light.']);
+      }
+    } else if(f.state==='freed'){
+      f.freedT++; f.x+=1.2; f.y-=.4;
+    }
+  }
+}
+function updBolts(){
+  var i,j;
+  for(i=pb.length-1;i>=0;i--){
+    var b=pb[i], spent=false; b.x+=b.vx; b.y+=b.vy;
+    if(--b.life<=0||b.x<0||b.y<0||b.x>W||b.y>H){ pb.splice(i,1); continue; }
+    for(j=0;j<figs.length;j++){
+      var f=figs[j];
+      if(f.state==='bound'&&figVisible(f)&&dist(b.x,b.y,f.x,f.y)<f.r+6){
+        var n=P.wrathT>0?2:1;
+        sever(f,n); pb.splice(i,1); spent=true; break;
+      }
+    }
+    if(spent) continue;
+    for(j=0;j<ens.length;j++){
+      var e=ens[j];
+      if(dist(b.x,b.y,e.x,e.y)<e.r+6){
+        severEnemy(e,P.wrathT>0?2:1); pb.splice(i,1); break;
+      }
+    }
+  }
+}
+function updFx(){
+  var i,p;
+  for(i=0;i<parts.length;i++){
+    p=parts[i]; if(!p.on) continue;
+    p.x+=p.vx; p.y+=p.vy; p.vy+=p.grav; p.vx*=p.drag; p.vy*=p.drag;
+    if(p.grow) p.sz+=p.grow;
+    if(p.spin) p.rot+=p.spin;
+    if(--p.life<=0) p.on=false;
+  }
+  for(i=floaters.length-1;i>=0;i--){ var fl2=floaters[i]; fl2.y-=.8; if(--fl2.life<=0) floaters.splice(i,1); }
+  ambientFx();
+}
+function countAmb(){ var n=0; for(var i=0;i<parts.length;i++) if(parts[i].on&&parts[i].amb) n++; return n; }
+/* ambient emitters: fireflies, stack embers, water mist, cave spores */
+function ambientFx(){
+  if(!G||G.state!=='play') return;
+  if(countAmb()>=FX.ambCap) return;
+  var n=countAmb();
+  if(G.inCave&&CAVE){
+    if(n<24&&Math.random()<.3){
+      var r=CAVE.rooms[irnd(0,CAVE.rooms.length-1)];
+      emit('spore',(r.x+rnd(1,Math.max(1.1,r.w-1)))*CAVE.ts,(r.y+rnd(1,Math.max(1.1,r.h-1)))*CAVE.ts,
+        {vx:rnd(-.3,.3),vy:rnd(-.25,.1),col:'#7fd0b0',life:rnd(120,240),sz:rnd(2,4),amb:true,add:true});
+    }
+    return;
+  }
+  var dark=!!G.lockFlags.valves;
+  if(n<14&&Math.random()<.25)
+    emit('firefly',cam.x+rnd(0,VW),cam.y+rnd(0,VH),{vx:rnd(-.5,.5),vy:rnd(-.4,.4),col:'#d6ff6a',life:rnd(140,300),sz:rnd(2,4),amb:true,add:true});
+  if(!dark&&n<22&&Math.random()<.3)
+    emit('ember',rnd(2400,2620),rnd(140,220),{vx:rnd(-.4,.4),vy:rnd(-1.6,-.7),col:'#ff9a3a',life:rnd(60,140),sz:rnd(2,4),amb:true,add:true});
+  if(n<28&&Math.random()<.2){
+    var wx=Math.random()<.5?rnd(1900,2350):rnd(300,800);
+    emit('mist',wx,rnd(1180,1360),{vx:rnd(-.2,.2),vy:rnd(-.15,0),col:'#9fd8d8',life:rnd(160,320),sz:rnd(18,34),amb:true,add:false});
+  }
+}
+function update(){
+  if(G.state!=='play') return;
+  if(G.hitStop>0){G.hitStop--;return;} /* chain-break freeze: the money shot lands */
+  tick++;
+  if(shake>0){shake*=FX.shakeDecay;if(shake<.3)shake=0}
+  if(flash>0)flash-=.03;
+  if(G.flashW>0)G.flashW=Math.max(0,G.flashW-.05);
+  if(G.slowT>0)G.slowT--;
+  if(G.wipe&&++G.wipe.t>G.wipe.max)G.wipe=null;
+  if(G.spiritFlash&&--G.spiritFlash.t<=0)G.spiritFlash=null;
+  if(bn&&--bn.life<=0) bn=null;
+  updPlayer(); updPet(); updFigs(); updEnemies(); updCat(); updBolts(); updPk(); updFx(); updCaptions();
+  updCine();
+}
+function step(n){ for(var i=0;i<n;i++) update(); }
+
+/* ---------------- draw helpers ---------------- */
+function circ(x,y,r,c){cx.fillStyle=c;cx.beginPath();cx.arc(x,y,r,0,6.283);cx.fill()}
+function ell(x,y,rx,ry,c,rot){cx.fillStyle=c;cx.beginPath();cx.ellipse(x,y,rx,ry,rot||0,0,6.283);cx.fill()}
+function rect(x,y,w,h,c){cx.fillStyle=c;cx.fillRect(x,y,w,h)}
+function T(s,x,y,sz,col,al,font){
+  cx.font='bold '+sz+'px '+(font||'"Courier New",monospace');
+  cx.textAlign=al||'left';cx.textBaseline='alphabetic';
+  cx.lineWidth=3;cx.strokeStyle='#000';cx.strokeText(s,x,y);
+  cx.fillStyle=col||'#fff';cx.fillText(s,x,y);
+}
+function bar(x,y,w,h,v,m,c1,c2){rect(x-2,y-2,w+4,h+4,'rgba(0,0,0,.6)');rect(x,y,w,h,c2||'#400');rect(x,y,w*clamp(v/m,0,1),h,c1)}
+function wrap(s,w,sz){
+  cx.font='italic '+sz+'px Georgia';
+  var words=s.split(' '),lines=[],cur='';
+  for(var i=0;i<words.length;i++){
+    var t=cur?cur+' '+words[i]:words[i];
+    if(cx.measureText(t).width>w&&cur){lines.push(cur);cur=words[i]}else cur=t;
+  }
+  if(cur)lines.push(cur);
+  return lines;
+}
+function halftone(x0,y0,w,h,gap,col){
+  cx.fillStyle=col;
+  for(var y=y0;y<y0+h;y+=gap)for(var x=x0+((y/gap)%2)*gap/2;x<x0+w;x+=gap){
+    cx.beginPath();cx.arc(x,y,1.1,0,6.283);cx.fill();
+  }
+}
+
+function drawGround(){
+  var C=CHAPTERS[G.chapter]||CHAPTERS[0], ts=72, i;
+  var x0=Math.max(0,Math.floor(cam.x/ts)), y0=Math.max(0,Math.floor(cam.y/ts));
+  var x1=Math.min(Math.ceil(W/ts),Math.ceil((cam.x+VW)/ts)), y1=Math.min(Math.ceil(H/ts),Math.ceil((cam.y+VH)/ts));
+  for(var ty=y0;ty<y1;ty++)for(var tx=x0;tx<x1;tx++){
+    rect(tx*ts,ty*ts,ts+1,ts+1,((tx+ty)&1)?C.gA:C.gB);
+    var h=hash(tx,ty);
+    if(h<.3) rect(tx*ts+h*140,ty*ts+hash(ty,tx)*50,16,3,'rgba(0,0,0,.12)');
+  }
+  /* water */
+  cx.globalAlpha=.8;
+  ell(2125,1280,230,120,C.water); ell(550,1280,250,110,C.water);
+  cx.globalAlpha=1;
+  /* animated shimmer lines on the water */
+  cx.strokeStyle='rgba(190,235,255,.22)';cx.lineWidth=2;
+  for(var wi=0;wi<3;wi++){
+    var wxo=Math.sin(tick*.05+wi*2)*24;
+    cx.beginPath();cx.ellipse(2125+wxo,1280-30+wi*30,120-wi*20,8,0,0,6.283);cx.stroke();
+    cx.beginPath();cx.ellipse(550-wxo,1280-30+wi*30,110-wi*18,8,0,0,6.283);cx.stroke();
+  }
+  /* flare stacks, far east — go dark when the valves are solved */
+  var dark=!!G.lockFlags.valves;
+  for(i=0;i<3;i++){
+    var sx=2450+i*60, sy=300;
+    rect(sx-8,sy-140,16,140,dark?'#1a2028':'#3a3230');
+    if(!dark){
+      var fl2=.6+.4*Math.sin(tick*.2+i*2);
+      /* orange glow sprite + light pool on the ground */
+      cx.globalAlpha=.5+.3*fl2;
+      drawImageSafe(SPR.glowO,sx-70,sy-220,140,140);
+      cx.globalAlpha=1;
+      ell(sx,sy+6,60,14,'rgba(255,140,40,'+(.10+.08*fl2)+')');
+      circ(sx,sy-150,10+fl2*4,'rgba(255,'+Math.round(120+80*fl2)+',40,'+(.5+.3*fl2)+')');
+      circ(sx,sy-150,5,'#ffe28a');
+    } else {
+      circ(sx,sy-150,4,'#223');
+    }
+  }
+  cx.strokeStyle='rgba(0,0,0,.6)';cx.lineWidth=14;cx.strokeRect(-7,-7,W+14,H+14);
+}
+function drawProp(h){
+  var x=h.x, y=h.y, s=1, i;
+  if(h.prop==='tree'){
+    ell(x,y,40,14,'rgba(0,0,0,.35)');
+    rect(x-9,y-120,18,120,'#4a3420');
+    ell(x,y-140,52,36,'#1f4a22'); ell(x-12,y-152,36,26,'#2a6a2c');
+    cx.strokeStyle='rgba(180,200,180,.4)';cx.lineWidth=2;
+    for(i=-2;i<=2;i++){cx.beginPath();cx.moveTo(x+i*18,y-110);cx.lineTo(x+i*18+Math.sin(tick*.03+i)*3,y-70);cx.stroke()}
+    if(h.id==='cypress1'){ /* beads */
+      for(i=0;i<5;i++){ circ(x-30+i*14,y-96+((i*37)%20),4,['#c33','#3c3','#33c','#cc3','#c3c'][i]); }
+    }
+  }
+}
+function drawHotspot(h){
+  var x=h.x-cam.x, y=h.y-cam.y;
+  if(x<-60||x>VW+60||y<-60||y>VH+60) return;
+  var pu=.5+.5*Math.sin(tick*.12+h.x);
+  var near=dist(P.x,P.y,h.x,h.y)<110;
+  if(h.cave!=null){
+    /* tunnel mouth: dark hole breathing cold */
+    ell(h.x,h.y,34,16,'rgba(0,0,0,.75)');
+    ell(h.x,h.y-6,24,11,'#050505');
+    cx.strokeStyle='rgba(155,224,90,'+(.4+.3*pu)+')';cx.lineWidth=3;
+    cx.beginPath();cx.moveTo(h.x-12,h.y-34-pu*4);cx.lineTo(h.x,h.y-22-pu*4);cx.lineTo(h.x+12,h.y-34-pu*4);cx.stroke();
+    if(near&&h.examined) T('E',h.x,h.y-52,20,'#9be05a','center');
+    else if(near) T('E',h.x,h.y-52,20,'#ffd23f','center');
+  } else if(h.label==='Camp lantern'){
+    rect(h.x-3,h.y-40,6,40,'#4a2c12');
+    ell(h.x,h.y-44,8+pu*3,12+pu*4,'rgba(255,180,70,'+(.6+.3*pu)+')');
+    ell(h.x,h.y-42,4,7,'#fff2a0');
+  } else if(h.lock){
+    var L=lockById(h.lock);
+    if(L&&!L.done){
+      rect(h.x-26,h.y-60,52,60,'#2a2a34');rect(h.x-26,h.y-60,52,8,'#4a4a5a');
+      circ(h.x,h.y-30,10,'#8a8aa0');circ(h.x,h.y-30,5,'#222');
+      if(near) T('E',h.x,h.y-76,20,'#ffd23f','center');
+    }
+  } else if(h.shard){
+    circ(h.x,h.y,20+pu*4,'rgba(255,242,168,'+(.25+.15*pu)+')');
+    ell(h.x,h.y-8,7,14,'rgba(255,242,168,.9)',.4);
+  } else {
+    circ(h.x,h.y,14+pu*3,'rgba(214,255,106,'+(.18+.12*pu)+')');
+    if(near&&!h.examined) T('E',h.x,h.y-30,20,'#ffd23f','center');
+  }
+  /* pet mark ring */
+  if(PET.markT>0&&PET.markX===h.x){
+    cx.strokeStyle='rgba(255,210,63,'+(PET.markT/300*.8)+')';cx.lineWidth=3;
+    cx.beginPath();cx.arc(h.x,h.y,30+Math.sin(tick*.2)*5,0,6.283);cx.stroke();
+  }
+}
+function drawFigure(f){
+  var x=f.x-cam.x, y=f.y-cam.y;
+  if(x<-80||x>VW+80||y<-80||y>VH+80) return;
+  var r=f.r, bob=Math.sin(tick*.1+f.ph)*2, flash=f.fl>0;
+  function C(c){return flash?'#fff':c}
+  var freed=f.state==='freed', kneel=f.state==='kneel';
+  var alpha=freed?clamp(1-f.freedT/90,0,1):1;
+  cx.globalAlpha=alpha;
+  ell(f.x,f.y+r*.9,r*1.2,r*.4,'rgba(0,0,0,.4)');
+  var by=f.y+(kneel?14:0)+bob*.4;
+  /* body: dark silhouette */
+  if(kneel){ ell(f.x,by+6,r*.95,r*.6,C('#232a3a')); circ(f.x,by-12,r*.55,C('#2c3446')); }
+  else { ell(f.x,by,r*.8,r*1.15,C(f.major?'#2a2438':'#232a3a')); circ(f.x,by-r*1.25,r*.5,C(f.major?'#332c44':'#2c3446')); }
+  /* eyes: two amber slits while bound */
+  if(f.state==='bound'){
+    rect(f.x-9,by-r*1.3,6,3,'#ffb02e'); rect(f.x+3,by-r*1.3,6,3,'#ffb02e');
+  } else {
+    rect(f.x-9,by-(kneel?18:r*1.3),6,3,'#bfe8ff'); rect(f.x+3,by-(kneel?18:r*1.3),6,3,'#bfe8ff');
+  }
+  /* amber chains */
+  if(f.state==='bound'||f.state==='kneel'){
+    var n=f.state==='kneel'?0:f.chains;
+    for(var i=0;i<Math.max(f.chains,f.maxChains);i++){
+      var yy=by-r*.9+i*(r*1.8/Math.max(1,f.maxChains-1));
+      var broken=i>=f.chains;
+      var sway=Math.sin(tick*.12+i*1.3)*5; /* sag and sway */
+      cx.strokeStyle=broken?'rgba(120,120,120,.35)':'rgba(255,176,46,'+(.75+.2*Math.sin(tick*.15+i))+')';
+      cx.lineWidth=broken?2:5;
+      cx.beginPath();
+      cx.moveTo(f.x-r*1.3,yy);
+      cx.bezierCurveTo(f.x-r*.4,yy-14+sway, f.x+r*.4,yy+14+sway, f.x+r*1.3,yy-6);
+      cx.stroke();
+      /* linked segments riding the curve */
+      for(var li2=0;li2<=4;li2++){
+        var lt=li2/4, u=1-lt;
+        var lx2=u*u*u*(f.x-r*1.3)+3*u*u*lt*(f.x-r*.4)+3*u*lt*lt*(f.x+r*.4)+lt*lt*lt*(f.x+r*1.3);
+        var ly2=u*u*u*yy+3*u*u*lt*(yy-14+sway)+3*u*lt*lt*(yy+14+sway)+lt*lt*lt*(yy-6);
+        circ(lx2,ly2,broken?2:3,broken?'rgba(140,140,140,.4)':'#c98a2a');
+      }
+    }
+    if(f.state==='kneel'){
+      /* fallen chains */
+      cx.strokeStyle='rgba(255,176,46,.4)';cx.lineWidth=3;
+      for(var k=0;k<3;k++){ cx.beginPath();cx.arc(f.x-20+k*20,f.y+r+6,8+k*2,tick*.02,tick*.02+4);cx.stroke(); }
+    }
+  }
+  if(f.state==='compelled'){
+    cx.strokeStyle='rgba(255,120,30,.9)';cx.lineWidth=3;
+    cx.beginPath();cx.arc(f.x,by, r*1.5+Math.sin(tick*.2)*4,0,6.283);cx.stroke();
+  }
+  if(f.state==='loosed'){
+    circ(f.x,by, r*1.6,'rgba(255,242,168,.25)');
+  }
+  /* chain pips */
+  if(f.state==='bound'){
+    for(var p2=0;p2<f.maxChains;p2++){
+      circ(f.x-r-8+p2*10, f.y-r-26, 4, p2<f.chains?'#ffb02e':'#3a3a3a');
+    }
+  }
+  cx.globalAlpha=1;
+}
+function drawPlayer(){
+  if(P.hyb){ drawHybrid(); return; }
+  var x=P.x, y=P.y, d=P.dir, bob=P.moving?-Math.abs(Math.sin(P.step))*3:Math.sin(tick*.08)*.8;
+  if(P.inv>0&&P.hurtT<=0&&P.dashT<=0&&Math.floor(tick/3)%2) cx.globalAlpha=.45;
+  /* dash ghost-trail afterimages */
+  if(P.dashT>0){
+    for(var gi=1;gi<=5;gi++){
+      cx.globalAlpha=.14*(1-gi/6);
+      circ(x-P.dashDx*gi*9,y-P.dashDy*gi*9,13,'#bfe8ff');
+    }
+    cx.globalAlpha=.6;
+  }
+  ell(x,y+23,15,5,'rgba(0,0,0,.4)');
+  if(P.wrathT>0) circ(x,y,36,'rgba(255,110,20,'+(.22+.1*Math.sin(tick*.3))+')');
+  cx.save();
+  cx.translate(x,y+23); cx.rotate(clamp(P.vx*.04,-.22,.22)); cx.translate(-x,-(y+23)+bob);
+  /* knockback squash-and-stretch */
+  var sq=P.squash>0?P.squash/10:0;
+  cx.translate(x,y+10); cx.scale(1+.18*sq,1-.18*sq); cx.translate(-x,-(y+10));
+  /* run cycle: procedural leg + arm swing */
+  var sw=P.moving?Math.sin(P.step)*.7:0;
+  cx.save(); cx.translate(x-5,y+8); cx.rotate(sw*.5); rect(-3,0,6,13,'#262b20'); cx.restore();
+  cx.save(); cx.translate(x+5,y+8); cx.rotate(-sw*.5); rect(-3,0,6,13,'#262b20'); cx.restore();
+  rect(x-11,y-12,22,22,P.hurtT>0?'#fff':'#2f5d2a');
+  rect(x-11,y+4,22,4,'#6b4423');rect(x-3,y+4,6,4,'#ffd23f');
+  /* free arm swings against the stride */
+  cx.save(); cx.translate(x-d*8,y-6); cx.rotate(-sw*.6); rect(-2.5,0,5,12,'#2f5d2a'); cx.restore();
+  circ(x,y-20,9,'#d9a066');
+  rect(x-4+d*2,y-22,3,3,'#111');rect(x+2+d*2,y-22,3,3,'#111');
+  ell(x,y-26,16,4.5,'#7a4a22');rect(x-9,y-38,18,13,'#7a4a22');rect(x-9,y-30,18,4,'#4a2c12');
+  /* lantern arm holds the light steady */
+  cx.save(); cx.translate(x+d*8,y-6); cx.rotate(sw*.15); rect(-2.5,0,5,12,'#2f5d2a'); cx.restore();
+  var lx=x+d*16, ly=y-2;
+  circ(lx,ly,26,'rgba(255,210,110,.18)');
+  rect(lx-2,ly-14,4,10,'#4a2c12'); ell(lx,ly-16,6,8,'rgba(255,190,90,.95)'); ell(lx,ly-15,3,5,'#fff2a0');
+  /* swing arc with motion-blur smear */
+  if(P.swing>0){
+    var pr=1-P.swing/P.swingMax, a0=P.swingAng-P.swArc/2, a=a0+P.swArc*pr;
+    for(var sm=-1;sm<=1;sm++){
+      cx.globalAlpha=(sm===0?.55:.22)*(1-pr*.5);cx.strokeStyle='#ffd23f';cx.lineWidth=9-Math.abs(sm)*3;
+      cx.beginPath();cx.arc(x,y,84+sm*7,a0,a,P.swDir<0);cx.stroke();
+    }
+    cx.globalAlpha=1;
+  }
+  cx.restore();
+  cx.globalAlpha=1;
+  if(P.exh>0) T('EXHAUSTED',x,y-52,12,'#aaa','center');
+}
+function drawPet(){
+  var p=PET, b=Math.sin(tick*.2)*2;
+  ell(p.x,p.y+16,16,6,'rgba(0,0,0,.35)');
+  circ(p.x,p.y+b,20,'rgba(224,160,96,.25)');
+  /* sniff pose when the Dawg smells something hidden */
+  var sn=senseInfo(), sniffing=!!(sn.near&&sn.target);
+  var hy=sniffing?5:-2, hb=sniffing?2:0;
+  cx.save(); cx.translate(p.x,p.y+b); if(p.face<0) cx.scale(-1,1);
+  ell(0,0,18,10,'#b07a45');
+  /* run cycle legs */
+  var sw2=p.mv>.4?Math.sin(tick*.6)*.6:0;
+  cx.save(); cx.translate(-8,6); cx.rotate(sw2*.5); rect(-2.5,0,5,10,'#8a5a30'); cx.restore();
+  cx.save(); cx.translate(4,6); cx.rotate(-sw2*.5); rect(-2.5,0,5,10,'#8a5a30'); cx.restore();
+  /* tail wag */
+  cx.strokeStyle='#8a5a30';cx.lineWidth=4;
+  cx.beginPath();cx.moveTo(-18,-4);cx.quadraticCurveTo(-28,-10+Math.sin(tick*.5)*6,-30,-16+Math.sin(tick*.5)*8);cx.stroke();
+  /* head: lower when sniffing, nose toward the hidden thing */
+  ell(14,hy,9,7,'#c08a50');
+  ell(20,hy+2,4,3,'#5a3018'); /* nose */
+  rect(16,hy-6+hb,3,3,'#111');
+  /* ear bounce */
+  ell(10,hy-8+Math.sin(tick*.5)*1.5,3,5,'#8a5a30');
+  ell(-14,4,8,4,'#8a5a30');
+  cx.restore();
+  if(PET.barkT>150) T('!',p.x+p.face*24,p.y-26,20,'#ffd23f','center');
+}
+
+function drawEnemy(e){
+  var x=e.x, y=e.y, d=EDEF[e.type], r=e.r;
+  var bob=Math.sin(tick*.15+e.ph)*2, flash=e.fl>0;
+  function C(c){return flash?'#fff':c}
+  circ(x,y+r*.9,r*1.2,'rgba(255,176,46,.18)');
+  ell(x,y+r*.9,r*1.1,r*.35,'rgba(0,0,0,.4)');
+  var by=y+(e.type==='bat'?-14+bob:0)+bob*.5;
+  if(e.type==='bat'){
+    var w=Math.sin(tick*.4+e.ph)*10;
+    ell(x-15,by-4,15,6+w*.3,C('#2a2a44')); ell(x+15,by-4,15,6-w*.3,C('#2a2a44'));
+    ell(x,by,10,8,C(d.col));
+  } else if(e.type==='wisp'){
+    circ(x,by,9+Math.sin(tick*.3)*2,C('rgba(191,232,255,.5)'));
+    circ(x,by,5,C('#e8f4ff'));
+  } else if(e.type==='bomber'){
+    var pu=.6+.4*Math.sin(tick*(e.fuse>0?.6:.2));
+    circ(x,by,r*(.8+.3*pu),C(d.col));
+    circ(x,by,r*.5,C('#fff2a0'));
+  } else if(e.type==='scorp'){
+    ell(x,by,r*.9,r*.6,C(d.col));
+    cx.strokeStyle=C(d.col);cx.lineWidth=3;
+    cx.beginPath();cx.moveTo(x+r*.7,by-4);cx.quadraticCurveTo(x+r*1.4,by-16,x+r*1.1,by-24);cx.stroke();
+    circ(x+r*1.1,by-24,4,C('#ffb02e'));
+  } else if(e.type==='gator'||e.type==='brute'){
+    ell(x,by,r*.95,r*.55,C(d.col));
+    ell(x+r*.7,by-4,r*.4,r*.28,C('#1a4a1c'));
+    rect(x-r*.5,by-8,4,4,'#ffb02e'); rect(x-r*.2,by-8,4,4,'#ffb02e');
+  } else {
+    ell(x,by,r*.8,r*.6,C(d.col));
+    rect(x-6,by-4,4,3,'#ffb02e'); rect(x+2,by-4,4,3,'#ffb02e');
+  }
+  /* attack telegraph: amber wind-up flash when a strike is imminent */
+  if(e.tele>0){
+    var ta=e.tele/18;
+    cx.globalAlpha=.35+.45*ta; cx.strokeStyle='#ffb02e'; cx.lineWidth=3;
+    cx.beginPath(); cx.arc(x,by,r+7+Math.sin(tick*.6)*2,0,6.283); cx.stroke();
+    cx.globalAlpha=1;
+  }
+  /* procedural walk cycle: scuttling legs for ground types */
+  if(e.type!=='bat'&&e.type!=='wisp'&&e.type!=='snake'){
+    cx.strokeStyle=C(d.col); cx.lineWidth=2.5;
+    for(var li=0;li<3;li++){
+      var lp=Math.sin(tick*.55+e.ph+li*2.1)*5;
+      cx.beginPath(); cx.moveTo(x-10+li*10,by+5); cx.lineTo(x-10+li*10+lp,by+13); cx.stroke();
+      cx.beginPath(); cx.moveTo(x-10+li*10,by+5); cx.lineTo(x-10+li*10-lp,by+13); cx.stroke();
+    }
+  }
+  /* corruption pips */
+  var n=Math.ceil(e.cor/e.mcor*5);
+  for(var p2=0;p2<5;p2++) circ(x-20+p2*10,y-r-16,3.5,p2<n?'#ffb02e':'#3a3a3a');
+}
+function drawPk(){
+  for(var i=0;i<pk.length;i++){
+    var p=pk[i], pu=.5+.5*Math.sin(tick*.15+p.ph);
+    var c=p.t==='heart'?'#ff8a8a':p.t==='bolt'?'#ffcc66':'#ff9a2a';
+    circ(p.x,p.y,9+pu*2,'rgba(0,0,0,.4)');
+    if(p.t==='heart') circ(p.x,p.y,7,c);
+    else if(p.t==='bolt') rect(p.x-3,p.y-8,6,16,c);
+    else ell(p.x,p.y,7,9,c);
+  }
+}
+function drawCat(){
+  var c=G.cat; if(!c) return;
+  var g=c.grow, bob=Math.sin(tick*.1+c.ph)*2;
+  for(var i=0;i<5;i++){
+    var px=c.x+(i-2)*10, hgt=Math.max(2,30*g);
+    rect(px-2,c.y-hgt+bob,4,hgt,'#3f7a2c');
+    ell(px,c.y-hgt-6+bob,4,8,'#6a4a2a');
+  }
+  if(g>=1) circ(c.x,c.y-44+bob,16+Math.sin(tick*.2)*3,'rgba(155,224,90,.25)');
+}
+function drawCaveTiles(){
+  var ts=CAVE.ts;
+  var x0=Math.max(0,Math.floor(cam.x/ts)), y0=Math.max(0,Math.floor(cam.y/ts));
+  var x1=Math.min(CAVE.tw-1,Math.ceil((cam.x+VW)/ts)), y1=Math.min(CAVE.th-1,Math.ceil((cam.y+VH)/ts));
+  for(var ty=y0;ty<=y1;ty++)for(var tx=x0;tx<=x1;tx++){
+    var solid=CAVE.t[ty*CAVE.tw+tx]===1;
+    var h=hash(tx,ty);
+    if(solid) rect(tx*ts,ty*ts,ts+1,ts+1,h<.5?'#171310':'#1c1611');
+    else rect(tx*ts,ty*ts,ts+1,ts+1,((tx+ty)&1)?'#0c0e0b':'#0a0c0a');
+  }
+  for(var i=0;i<CAVE.torches.length;i++){
+    var t=CAVE.torches[i], pu=.5+.5*Math.sin(tick*.25+t.ph);
+    var sx=t.x-cam.x, sy=t.y-cam.y;
+    if(sx<-120||sx>VW+120||sy<-120||sy>VH+120) continue;
+    /* torch glow pool with per-torch flicker phase */
+    cx.globalAlpha=.30+.22*pu;
+    drawImageSafe(SPR.glowO,t.x-90,t.y-90,180,180);
+    cx.globalAlpha=1;
+    rect(t.x-2,t.y-14,4,14,'#4a2c12');
+    ell(t.x,t.y-18,7+pu*2,10+pu*3,'rgba(255,180,70,'+(.7+.3*pu)+')');
+    ell(t.x,t.y-20,3.5,5,'#fff2a0');
+  }
+}
+function drawCaveDark(){
+  /* darkness vignette that breathes */
+  var dp=.52+.045*Math.sin(tick*.03);
+  rect(0,0,VW,VH,'rgba(0,0,0,'+dp+')');
+  /* then punch light back in: lantern + torches, additive */
+  cx.globalCompositeOperation='lighter';
+  var px=P.x-cam.x, py=P.y-cam.y, i;
+  cx.globalAlpha=.85;
+  drawImageSafe(SPR.glow,px-180,py-180,360,360);
+  for(i=0;i<CAVE.torches.length;i++){
+    var t=CAVE.torches[i], sx=t.x-cam.x, sy=t.y-cam.y;
+    if(sx<-220||sx>VW+220||sy<-220||sy>VH+220) continue;
+    var pu=.5+.5*Math.sin(tick*.25+t.ph);
+    cx.globalAlpha=.30+.25*pu;
+    drawImageSafe(SPR.glowO,sx-110,sy-110,220,220);
+  }
+  cx.globalAlpha=1;
+  cx.globalCompositeOperation='source-over';
+}
+function drawHybrid(){
+  var Hh=HYB[P.hyb.id];
+  var x=P.x, y=P.y, d=P.dir, bob=P.moving?-Math.abs(Math.sin(P.step))*4:Math.sin(tick*.08)*1;
+  if(P.spinT>0) bob+=Math.sin(tick*1.2)*6;
+  circ(x,y,52,'rgba(155,224,90,.18)');
+  ell(x,y+30,24,8,'rgba(0,0,0,.4)');
+  cx.save(); cx.translate(x,y+30); cx.rotate(clamp(P.vx*.04,-.22,.22)); cx.translate(-x,-(y+30)+bob);
+  ell(x,y,30,18,Hh.dk);
+  ell(x,y-2,26,14,Hh.c);
+  ell(x+d*26,y-10,16,12,Hh.c);
+  ell(x+d*34,y-6,10,7,Hh.c2);
+  rect(x+d*18-3,y-30,6,12,Hh.dk); rect(x+d*28-3,y-30,6,12,Hh.dk);
+  rect(x+d*28,y-12,4,4,'#9be05a');
+  rect(x-16,y+12,8,14,Hh.dk); rect(x+8,y+12,8,14,Hh.dk);
+  cx.strokeStyle=Hh.dk;cx.lineWidth=7;
+  cx.beginPath();cx.moveTo(x-d*28,y);cx.quadraticCurveTo(x-d*44,y-10+Math.sin(tick*.3)*8,x-d*40,y-24);cx.stroke();
+  cx.strokeStyle='rgba(155,224,90,.8)';cx.lineWidth=4;
+  cx.beginPath();cx.arc(x,y,44,-1.57,-1.57+6.283*clamp(P.hyb.t/P.hyb.max,0,1));cx.stroke();
+  cx.restore();
+  if(P.spinT>0){
+    cx.globalAlpha=.6;cx.strokeStyle='#9be05a';cx.lineWidth=10;
+    cx.beginPath();cx.arc(x,y,90,tick*.5,tick*.5+4.2);cx.stroke();cx.globalAlpha=1;
+  }
+  if(P.exh>0) T('EXHAUSTED',x,y-58,12,'#aaa','center');
+}
+
+function drawHUD(){
+  var i;
+  /* vessel + wrath */
+  bar(16,16,210,18,P.hp,P.mhp,P.hp/P.mhp<.3?'#ff3030':'#e03a3a','#3a0a0a');
+  T('VESSEL '+Math.ceil(P.hp)+'/'+P.mhp,22,31,13);
+  var wr=P.wrath>=100&&P.wrathT<=0;
+  bar(16,42,210,10,P.wrath,100,(wr&&Math.floor(tick/8)%2)?'#fff':P.wrathT>0?'#ff7a1a':'#ff9a2a','#3a1a05');
+  T(P.wrathT>0?'WRATH!':wr?'WRATH READY (Q)':'WRATH',16,70,12,'#ffb060');
+  /* taint (amber) + grace: the taint pulses like a heartbeat as it climbs */
+  var tp=G.taint/100, beat=Math.pow(Math.abs(Math.sin(tick*(.06+.3*tp))+ .3*Math.sin(tick*(.13+.7*tp))),2);
+  rect(14,78,214,14,'rgba(255,176,46,'+(.06+.30*tp*beat)+')');
+  bar(16,80,210,10,G.taint,100,'#ffb02e','#3a2405');
+  T('TAINT (B.O.G.)',16,104,11, G.taint>=50?'#ffb02e':'#c9a25a');
+  rect(14,110,214,14,'rgba(191,232,255,'+(.06+.05*Math.sin(tick*.08))+')'); /* grace glows softly */
+  bar(16,112,210,10,G.grace,100,'#bfe8ff','#0a2a3a');
+  T('GRACE',16,136,11,'#bfe8ff');
+  T('BOLT '+P.ammo+'/'+P.maxAmmo,16,156,13,'#ffcc66');
+  if(P.dashFlash>0) rect(12,160,120,20,'rgba(191,232,255,'+(P.dashFlash/18*.3)+')'); /* refill sweep */
+  T('DASH '+'●'.repeat(P.dashCh)+'○'.repeat(2-P.dashCh),16,176,13,'#bfe8ff');
+  /* wrath bar crackles when full */
+  if(P.wrath>=100&&P.wrathT<=0){
+    cx.strokeStyle='rgba(255,255,255,'+(.4+.4*Math.sin(tick*.7))+')'; cx.lineWidth=1; cx.beginPath();
+    for(var zx=16;zx<=226;zx+=12){
+      var zy=47+((hash(zx,tick>>2)>.5)?-3:3);
+      if(zx===16)cx.moveTo(zx,zy); else cx.lineTo(zx,zy);
+    }
+    cx.stroke();
+  }
+  if(P.hyb) T('\u2622 '+HYB[P.hyb.id].n+' '+Math.ceil(P.hyb.t/60)+'s',16,196,13,'#9be05a');
+  /* location + objective */
+  T(CHAPTERS[G.chapter].name,VW/2,26,16,'#7fe0c4','center');
+  T(objective(),VW/2,46,12,'#cde','center');
+  /* lantern pieces */
+  var pcs=['GLASS','FRAME','WICK','FLAME'];
+  for(i=0;i<4;i++){
+    var got=G.pieces.indexOf(pcs[i])>=0;
+    if(got){
+      /* lantern fills with animated liquid light */
+      cx.save(); cx.beginPath(); cx.rect(VW-190+i*44,14,38,30); cx.clip();
+      rect(VW-190+i*44,14,38,30,'rgba(255,242,168,.9)');
+      var wx=VW-171+i*44+Math.sin(tick*.12+i*1.7)*10;
+      ell(wx,22,16,10,'rgba(255,255,255,.45)');
+      ell(wx+18,40,12,8,'rgba(255,200,90,.5)');
+      cx.restore();
+    } else rect(VW-190+i*44,14,38,30,'rgba(0,0,0,.55)');
+    cx.strokeStyle=got?'#ffd23f':'rgba(255,255,255,.3)';cx.lineWidth=2;cx.strokeRect(VW-190+i*44,14,38,30);
+    T(pcs[i][0],VW-171+i*44,36,13,got?'#3a2a10':'#666','center');
+  }
+  T('LANTERN',VW-190,62,11,'#c9a25a');
+  /* spirits */
+  T('SPIRITS',VW-190,84,11,'#c9d1e8');
+  if(!G.spirits.length) T('none yet',VW-190,102,11,'#667');
+  for(i=0;i<G.spirits.length;i++){
+    var sp=SP[G.spirits[i]];
+    circ(VW-182+i*30,108,10,sp.c);
+    cx.strokeStyle='#000';cx.lineWidth=2;cx.beginPath();cx.arc(VW-182+i*30,108,10,0,6.283);cx.stroke();
+  }
+  if(G.spirits.length) T(G.spirits.map(function(s){return SP[s].n}).join(', '),VW-14,132,11,'#c9d1e8','right');
+  /* tally — right-aligned so it can never run off the edge */
+  T('LOOSED '+G.tally.love+'  COMPELLED '+G.tally.compel+'  FREED '+G.tally.freed,VW-14,152,11,'#9fb4ff','right');
+  /* minimap */
+  var mw=130,mx=VW-mw-14,my=196;
+  var CW2=(G.inCave&&CAVE)?CAVE.tw*CAVE.ts:W, CH2=(G.inCave&&CAVE)?CAVE.th*CAVE.ts:H;
+  var mh=Math.round(130*CH2/CW2),k=mw/CW2;
+  rect(mx,my,mw,mh,'rgba(0,0,0,.55)');cx.strokeStyle='rgba(255,255,255,.4)';cx.lineWidth=1;cx.strokeRect(mx,my,mw,mh);
+  for(i=0;i<hsList.length;i++){var h=hsList[i];if(!hsVisible(h))continue;
+    rect(mx+h.x*k-2,my+h.y*k-2,4,4,h.examined?'#667':'#ffd23f');}
+  for(i=0;i<figs.length;i++){var f=figs[i];if(!figVisible(f))continue;
+    rect(mx+f.x*k-3,my+f.y*k-3,6,6,f.state==='bound'?'#ffb02e':'#bfe8ff');}
+  for(i=0;i<(G.ent||[]).length;i++){var en=G.ent[i];
+    rect(mx+en.x*k-3,my+en.y*k-3,6,6,'#9be05a');} /* tunnel mouths */
+  for(i=0;i<ens.length;i++){var ee=ens[i];
+    rect(mx+ee.x*k-2,my+ee.y*k-2,4,4,'#ff7a4a');} /* amber creatures */
+  rect(mx+P.x*k-2,my+P.y*k-2,4,4,'#4df');
+  /* banner */
+  if(bn){
+    var al=clamp(Math.min(bn.life/40,(bn.max-bn.life)/20),0,1);
+    cx.globalAlpha=al;T(bn.t,VW/2,VH*.3,Math.min(40,VW/14),'#ffd23f','center');
+    if(bn.s)T(bn.s,VW/2,VH*.3+30,17,'#fff','center');cx.globalAlpha=1;
+  }
+  /* captions — dedicated box ABOVE the hotbar and the hint line, never overlapping */
+  if(capCur){
+    var txt=capCur.text.slice(0,Math.floor(capChars));
+    var Ls=wrap(capCur.who+': '+txt,VW-140,15);
+    var ch=Ls.length*20+18;
+    var cby=VH-108-ch; /* box bottom at VH-108; hint line sits at VH-78, hotbar at VH-62 */
+    rect(40,cby,VW-80,ch,'rgba(8,10,8,.88)');
+    cx.strokeStyle='#8a7a4a';cx.lineWidth=2;cx.strokeRect(40,cby,VW-80,ch);
+    cx.font='italic 15px Georgia';cx.textAlign='left';cx.textBaseline='alphabetic';cx.fillStyle='#e8dcc0';
+    for(i=0;i<Ls.length;i++) cx.fillText(Ls[i],56,cby+24+i*20);
+  }
+  if(flash>0) rect(0,0,VW,VH,'rgba(255,30,30,'+Math.min(.35,flash)+')');
+  if(P.wrathT>0) rect(0,0,VW,VH,'rgba(255,90,0,'+(.07+.04*Math.sin(tick*.2))+')');
+  /* pet-sense hint — its own lane above the hotbar, below the caption box */
+  var s=senseInfo();
+  if(s.numb&&G.state==='play') T('NUMB \u2014 the Dawg cannot smell through the amber',VW/2,VH-78,13,'#ffb02e','center');
+  else if(s.near&&G.state==='play') T('the Dawg smells something '+(s.dir<0?'west':'east')+' \u2014 E to sniff it out',VW/2,VH-78,13,'#9fbf8a','center');
+  /* action bar (non-touch) */
+  if(!isTouch&&G.state==='play'){
+    var ab=[['\u2694\uFE0F','SPACE',P.cd,15],['\uD83D\uDD2B','F',P.shCd,30],['\uD83D\uDCA8','SHIFT',P.dashCh>0?0:P.dashCd,55],
+            ['\uD83D\uDC3E','E',0,1],['\uD83D\uDD25','Q',P.wrathT>0?0:(P.wrath>=100?0:100-P.wrath),100]];
+    for(i=0;i<ab.length;i++){
+      var bx=VW/2-130+i*52,by=VH-62,ratio=clamp(ab[i][2]/ab[i][3],0,1);
+      rect(bx,by,44,44,'rgba(0,0,0,.6)');
+      cx.font='22px serif';cx.textAlign='center';cx.textBaseline='middle';cx.fillStyle='#fff';cx.fillText(ab[i][0],bx+22,by+22);
+      rect(bx,by+44*(1-ratio),44,44*ratio,'rgba(0,0,0,.65)');
+      cx.strokeStyle=ratio===0?'#ffd23f':'rgba(255,255,255,.3)';cx.lineWidth=2;cx.strokeRect(bx,by,44,44);
+      T(ab[i][1],bx+22,by+58,9,'#ccc','center');
+    }
+  }
+}
+/* ---- lock dial panel ---- */
+function drawLock(){
+  var L=curLock(); if(!L) return;
+  rect(0,0,VW,VH,'rgba(0,0,0,.72)');
+  var pw=460,ph=300,px=VW/2-pw/2,py=VH/2-ph/2;
+  rect(px,py,pw,ph,'#141a16');cx.strokeStyle='#8a7a4a';cx.lineWidth=3;cx.strokeRect(px,py,pw,ph);
+  halftone(px,py,pw,ph,14,'rgba(255,176,46,.12)');
+  T(L.label,VW/2,py+44,24,'#ffd23f','center');
+  cx.font='italic 14px Georgia';cx.textAlign='center';cx.fillStyle='#c9d1e8';
+  wrap(L.clueText,pw-80,14).forEach(function(l,i){cx.fillText(l,VW/2,py+72+i*20)});
+  var n=L.dials.length, dw=90, x0=VW/2-(n*dw)/2+dw/2;
+  L._hit=[];
+  for(var i=0;i<n;i++){
+    var dx=x0+i*dw;
+    /* up arrow */
+    T('▲',dx,py+130,26,i===G.dialIdx?'#ffd23f':'#8a8aa0','center');
+    rect(dx-34,py+140,68,64,'#0a0e0c');cx.strokeStyle=i===G.dialIdx?'#ffd23f':'#4a4a5a';cx.lineWidth=3;cx.strokeRect(dx-34,py+140,68,64);
+    T(L.dials[i],dx,py+190,40,i===G.dialIdx?'#fff':'#9a9aa0','center');
+    T('▼',dx,py+232,26,i===G.dialIdx?'#ffd23f':'#8a8aa0','center');
+    L._hit.push({x:dx,y:py});
+  }
+  /* TRY + close */
+  rect(VW/2-90,py+ph-64,180,44,i===n?'#3a2a10':'#3a2a10');
+  cx.strokeStyle='#ffd23f';cx.lineWidth=2;cx.strokeRect(VW/2-90,py+ph-64,180,44);
+  T('TRY THE DIALS',VW/2,py+ph-36,15,'#ffd23f','center');
+  L._try={x:VW/2-90,y:py+ph-64,w:180,h:44};
+  T('digits: type 0-9, \u2191\u2193 change, ENTER try, ESC step back',VW/2,py+ph+24,12,'#8a8aa0','center');
+  if(capCur){ /* captions still draw above */ }
+}
+function lockClick(mx,my){
+  var L=curLock(); if(!L) return;
+  if(L._try&&mx>=L._try.x&&mx<=L._try.x+L._try.w&&my>=L._try.y&&my<=L._try.y+L._try.h){ tryLock(); return; }
+  for(var i=0;i<L._hit.length;i++){
+    var h=L._hit[i];
+    if(Math.abs(mx-h.x)<40){
+      G.dialIdx=i;
+      if(my>h.y+100&&my<h.y+135) dialBump(1);
+      else if(my>h.y+205&&my<h.y+240) dialBump(-1);
+      else { /* tap the digit itself cycles up */ dialBump(1); }
+      return;
+    }
+  }
+}
+/* ---- loosing choice ---- */
+function drawLoosing(){
+  rect(0,0,VW,VH,'rgba(0,0,0,.78)');
+  var f=figById(G.looseFig);
+  T('SPEAK',VW/2,110,34,'#ffb02e','center');
+  cx.font='italic 15px Georgia';cx.textAlign='center';cx.fillStyle='#c9d1e8';
+  var intro='He waits, chains slack, eyes on you at last. Everything you found in the bayou \u2014 the carvings, the ledger, the dark stacks \u2014 it all comes down to what you say next.';
+  wrap(intro,VW-240,15).forEach(function(l,i){cx.fillText(l,VW/2,150+i*22)});
+  var opts=looseOptions(), y0=230;
+  G._optHit=[];
+  var cols=['#bfe8ff','#ffb02e','#8a8aa0'], titles=['TRUE WORDS','FORCEFUL COMMAND','WRONG WORDS'];
+  for(var i=0;i<opts.length;i++){
+    var oy=y0+i*110, oh=92;
+    rect(120,oy,VW-240,oh,i===0?'#101a20':'#161210');
+    cx.strokeStyle=cols[i];cx.lineWidth=2;cx.strokeRect(120,oy,VW-240,oh);
+    T(titles[i],140,oy+28,15,cols[i]);
+    cx.font='italic 14px Georgia';cx.textAlign='left';cx.fillStyle='#e8dcc0';
+    wrap(opts[i].label,VW-300,14).forEach(function(l,k){ if(k<2) cx.fillText(l,140,oy+52+k*20); });
+    G._optHit.push({y:oy,h:oh,kind:opts[i].kind});
+  }
+  T('click the words \u2014 or press 1 / 2 / 3',VW/2,y0+3*110+30,13,'#8a8aa0','center');
+}
+function loosingClick(mx,my){
+  if(!G._optHit) return;
+  for(var i=0;i<G._optHit.length;i++){
+    var h=G._optHit[i];
+    if(mx>=120&&mx<=VW-120&&my>=h.y&&my<=h.y+h.h){ loose(h.kind); return; }
+  }
+}
+function loosingKey(k){
+  if(k==='1') loose('love'); else if(k==='2') loose('compel'); else if(k==='3') loose('wrong');
+}
+/* ---- panel / card ---- */
+function drawPanel(){
+  if(!panel) return;
+  rect(0,0,VW,VH,'#000');
+  halftone(0,0,VW,VH,16,'rgba(255,255,255,.05)');
+  halftone(0,0,VW,VH,64,'rgba(255,176,46,.06)');
+  var acc=panel.accent;
+  cx.strokeStyle=acc;cx.lineWidth=3;cx.strokeRect(40,40,VW-80,VH-80);
+  T(panel.title,VW/2,150,44,acc,'center');
+  if(panel.sub) T(panel.sub,VW/2,190,18,'#c9d1e8','center');
+  cx.font='italic 17px Georgia';cx.textAlign='center';cx.fillStyle='#e8dcc0';
+  var shown=Math.floor(panel.live), li=0;
+  for(var i=0;i<panel.lines.length&&li<shown;i++){
+    var Ls=wrap(panel.lines[i],VW-220,17);
+    for(var k=0;k<Ls.length;k++){ cx.fillText(Ls[k],VW/2,250+li*28); li++; }
+  }
+  if(shown>=panel.lines.reduce(function(a,l){return a+wrap(l,VW-220,17).length},0)+8){
+    T(isTouch?'tap to continue':'ENTER \u2014 continue',VW/2,VH-90,15,'#8a8aa0','center');
+  }
+}
+function drawMenu(){
+  rect(0,0,VW,VH,'#05080a');
+  halftone(0,0,VW,VH,18,'rgba(214,255,106,.05)');
+  T('SOULBOUND',VW/2,180,64,'#ffb02e','center');
+  T('x',VW/2,230,30,'#8a8aa0','center');
+  T('SWAMP DAWG',VW/2,280,52,'#7fd05a','center');
+  cx.font='italic 17px Georgia';cx.textAlign='center';cx.fillStyle='#c9d1e8';
+  cx.fillText('LOUISIANA END TIMES \u2014 a vertical slice',VW/2,330);
+  var lines=['Strikes sever CHAINS, never people.','When a figure kneels, choose your words.',
+    'A soul loosed in love may walk beside you.',
+    '','WASD move \u2022 SPACE slash \u2022 F lantern-bolt \u2022 SHIFT dash',
+    'E examine / the Dawg sniffs \u2022 Q wrath (it costs you) \u2022 M sound'];
+  lines.forEach(function(l,i){ cx.fillText(l,VW/2,380+i*28); });
+  T(isTouch?'TAP TO BEGIN':'ENTER \u2014 begin',VW/2,560,20,'#ffd23f','center');
+  T('no one here can be fought \u2014 only freed',VW/2,590,13,'#8a8aa0','center');
+}
+function drawPause(){
+  rect(0,0,VW,VH,'rgba(0,0,0,.7)');
+  T('PAUSED',VW/2,VH/2-20,44,'#ffd23f','center');
+  T('P / ESC to walk on',VW/2,VH/2+30,16,'#c9d1e8','center');
+}
+function canvasTap(x,y,isDown){
+  if(G.state==='menu'){ startGame(); return; }
+  if(G.state==='card'||G.state==='panel'||G.state==='ending'||G.state==='down'){
+    if(G.state==='down'&&panel&&panel.title==='VESSEL WOUNDED'){ riseAgain(); panel=null; return; }
+    advancePanel(); return;
+  }
+  if(G.state==='lock'){ lockClick(x,y); return; }
+  if(G.state==='loosing'){ loosingClick(x,y); return; }
+  if(G.state==='play'&&isDown){ P.aim=Math.atan2(y+cam.y-P.y,x+cam.x-P.x); melee(); }
+}
+function startGame(){
+  sfx.ui();
+  chapterCard(0,function(){
+    G.state='play';
+    say(['The Calcasieu runs slow here, and the bayou slower.',
+      'Somebody broke the Lantern. Somebody bound this bayou.',
+      'Walk soft. Listen first. The Dawg will show you what hides.']);
+  });
+}
+
+/* ---------------- render ---------------- */
+function render(){
+  drawSky();
+  if(!P||!G){ drawMenu(); return; }
+  if(G.state==='menu'){ drawMenu(); return; }
+  if(G.state==='card'||G.state==='panel'||G.state==='ending'||G.state==='down'){ drawPanel(); return; }
+  if(G.state==='paused'){ drawPause(); return; }
+  var sx=shake>0?rnd(-shake,shake)*FX.shakeAmp:0, sy=shake>0?rnd(-shake,shake)*FX.shakeAmp:0;
+  var zm=fxZoom();
+  cx.save();
+  cx.translate(VW/2,VH/2); if(zm!==1)cx.scale(zm,zm); cx.translate(-VW/2,-VH/2);
+  cx.translate(Math.round(-cam.x+sx),Math.round(-cam.y+sy));
+  if(G.inCave&&CAVE) drawCaveTiles(); else drawGround();
+  /* drifting canopy shadow: the far parallax layer over the ground */
+  cx.globalAlpha=G.inCave?.16:.24;
+  drawImageSafe(SPR.mid,cam.x*.12,cam.y*.1);
+  drawImageSafe(SPR.mid,cam.x*.12+1400,cam.y*.1);
+  cx.globalAlpha=1;
+  var dl=[], i;
+  for(i=0;i<hsList.length;i++){ var h=hsList[i]; if(hsVisible(h)&&h.prop) dl.push({y:h.y,o:h,k:0}); }
+  for(i=0;i<hsList.length;i++){ var h2=hsList[i]; if(hsVisible(h2)&&!h2.prop) drawHotspot(h2); }
+  for(i=0;i<figs.length;i++){ var f=figs[i]; if(figVisible(f)) dl.push({y:f.y,o:f,k:1}); }
+  for(i=0;i<ens.length;i++){ var e2=ens[i]; dl.push({y:e2.y,o:e2,k:4}); }
+  dl.push({y:PET.y,o:null,k:2}); dl.push({y:P.y,o:null,k:3});
+  dl.sort(function(a,b){return a.y-b.y});
+  for(i=0;i<dl.length;i++){ var q=dl[i]; if(q.k===0)drawProp(q.o); else if(q.k===1)drawFigure(q.o); else if(q.k===2)drawPet(); else if(q.k===4)drawEnemy(q.o); else drawPlayer(); }
+  drawSpirits();
+  drawCat();
+  drawPk();
+  for(i=0;i<pb.length;i++){ var b=pb[i];
+    cx.strokeStyle='rgba(255,220,120,.6)';cx.lineWidth=3;cx.beginPath();cx.moveTo(b.x,b.y);cx.lineTo(b.x-b.vx*.8,b.y-b.vy*.8);cx.stroke();
+    circ(b.x,b.y,4,'#ffe9a0'); }
+  drawParticles();
+  for(i=0;i<floaters.length;i++){ var fo=floaters[i]; cx.globalAlpha=clamp(fo.life/40,0,1); T(fo.t,fo.x,fo.y,14,fo.col,'center'); }
+  cx.globalAlpha=1;
+  cx.restore();
+  drawForeground(); /* near parallax: reeds / stalactites */
+  if(G.inCave&&CAVE) drawCaveDark();
+  /* vignette (pre-rendered) */
+  drawImageSafe(SPR.vig,0,0,VW,VH);
+  /* night sky light once the stacks are guttered */
+  if(!G.inCave&&G.lockFlags.valves) drawNightSky();
+  /* lantern light around Dean: breathing glow sprite */
+  var px=P.x-cam.x, py=P.y-cam.y;
+  cx.globalAlpha=clamp(lanternA()*1.7,0,.5);
+  drawImageSafe(SPR.glow,px-170,py-170,340,340);
+  cx.globalAlpha=1;
+  /* loosing cinematic: the world dims behind the words */
+  if(G.cine) rect(0,0,VW,VH,G.cine.kind==='love'?'rgba(2,2,6,.42)':'rgba(10,4,2,.30)');
+  /* flashes */
+  if(G.flashW>0) rect(0,0,VW,VH,'rgba(255,240,200,'+(G.flashW*FX.flashAlpha)+')');
+  if(flash>0) rect(0,0,VW,VH,'rgba(255,30,30,'+Math.min(.35,flash)+')');
+  if(P.wrathT>0) rect(0,0,VW,VH,'rgba(255,90,0,'+(.07+.04*Math.sin(tick*.2))+')');
+  drawWipe();
+  drawHUD();
+  if(G.state==='lock') drawLock();
+  if(G.state==='loosing') drawLoosing();
+}
+
+/* ---------------- main loop ---------------- */
+var last=0, acc=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  var dt=(now-last)/1000; last=now; if(dt>.1)dt=.1;
+  var ts=1; /* slow-mo: wrath dip and the loosing cinematic dilate time */
+  if(G){
+    if(G.cine&&G.cine.kind==='love') ts=.35;
+    else if(G.slowT>0) ts=FX.slowScale;
+  }
+  acc+=dt*ts;
+  var n=0;
+  while(acc>=1/60&&n<4){ if(G.state==='play')update(); else { tick++; updCaptions(); if(bn&&--bn.life<=0)bn=null; if(panel)panel.live+=1.2; if(G.wipe&&++G.wipe.t>G.wipe.max)G.wipe=null; } acc-=1/60; n++; }
+  if(n===4)acc=0;
+  render();
+}
+
+/* ---------------- headless API ---------------- */
+var SBSD={
+  state:function(){return G.state},
+  chapter:function(){return G.chapter},
+  start:startGame,
+  cardOk:advancePanel,
+  panelOk:advancePanel,
+  newRun:newRun,
+  startChapter:startChapter,
+  examine:examine,
+  examined:function(id){var h=hsById(id);return h?h.examined:false},
+  flushCaptions:flushCaptions,
+  captionBusy:captionBusy,
+  hotspots:function(){return hsList.map(function(h){return h.id})},
+  hsVisible:function(id){return hsVisible(hsById(id))},
+  clues:function(){return hsList.filter(function(h){return h.examined&&h.clue}).map(function(h){return h.clue})},
+  objective:objective,
+  openLock:openLock,
+  lockState:function(){return G.state},
+  setDials:setLockDials,
+  dials:function(){var L=curLock();return L?L.dials.slice():null},
+  tryLock:tryLock,
+  lockDone:function(id){var L=lockById(id);return L?L.done:false},
+  lockFlags:function(){return Object.keys(G.lockFlags)},
+  figures:function(){return figs.map(function(f){return {id:f.id,chains:f.chains,state:f.state,visible:figVisible(f)}})},
+  figState:function(id){var f=figById(id);return f?f.state:null},
+  figChains:function(id){var f=figById(id);return f?f.chains:null},
+  strike:function(id){var f=figById(id);if(f&&f.state==='bound'){sever(f,1);return f.chains}return null},
+  severN:function(id,n){var f=figById(id);if(f&&f.state==='bound'){sever(f,n);return f.chains}return null},
+  kneelState:function(id){var f=figById(id);return f?(f.state==='kneel'||f.state==='loosed'||f.state==='compelled'):false},
+  loosingOpen:function(){return G.state==='loosing'},
+  looseOptions:looseOptions,
+  loose:loose,
+  resetFigure:function(id){var f=figById(id);if(f){f.state='bound';f.chains=f.maxChains;f.kneelT=0;G.looseFig=null;G.state='play'}},
+  melee:melee,
+  useWrath:useWrath,
+  giveWrath:function(){G.wrath=100},
+  wrath:function(){return G.wrath},
+  wrathT:function(){return P.wrathT},
+  addTaint:addTaint,
+  taint:function(){return G.taint},
+  grace:function(){return G.grace},
+  tally:function(){return {love:G.tally.love,compel:G.tally.compel,freed:G.tally.freed}},
+  spirits:function(){return G.spirits.slice()},
+  pieces:function(){return G.pieces.slice()},
+  bond:bond,
+  has:has,
+  hp:function(){return P.hp},
+  hurt:hurtVessel,
+  rise:riseAgain,
+  ending:function(){return G.ending},
+  senseInfo:senseInfo,
+  sensePulse:sensePulse,
+  step:step,
+  update:update,
+  px:function(){return P.x}, py:function(){return P.y},
+  setPos:function(x,y){P.x=x;P.y=y},
+  petPos:function(){return {x:PET.x,y:PET.y,face:PET.face}},
+  banner:banner,
+  say:say,
+  /* restored systems: enemies, caves, cattail transform, pickups */
+  spawnEnemy:spawnEnemy,
+  enemies:function(){return ens.map(function(e){return {type:e.type,cor:e.cor,mcor:e.mcor,x:e.x,y:e.y,tele:e.tele>0,teleCol:'#ffb02e'}})},
+  severEnemyN:function(type,n){for(var i=0;i<ens.length;i++){var se=ens[i];if(se.type===type&&se.cor>0){severEnemy(se,n);return se.cor}}return null},
+  cleanseAll:function(){while(ens.length)cleanse(ens[0])},
+  enterCave:enterCave,
+  exitCave:exitCave,
+  inCave:function(){return G.inCave},
+  caveRooms:function(){return CAVE?CAVE.rooms.length:0},
+  flags:function(){return {ledgerPage:!!G.flags.ledgerPage}},
+  growCat:growCat,
+  cat:function(){return G.cat?{x:G.cat.x,y:G.cat.y,grow:Math.round(G.cat.grow*100)/100}:null},
+  eatCat:function(){if(G.cat)eatCat(G.cat)},
+  hyb:function(){return P.hyb?{id:P.hyb.id,t:P.hyb.t,name:HYB[P.hyb.id].n,sp:HYB[P.hyb.id].sp}:null},
+  hybAbility:hybAbility,
+  pickups:function(){return pk.map(function(p){return p.t})},
+  hudRects:function(){
+    var capH=capCur?(wrap(capCur.who+': '+capCur.text,VW-140,15).length*20+18):0;
+    return {
+      caption:capCur?{x:40,y:VH-108-capH,w:VW-80,h:capH}:null,
+      hotbar:{x:VW/2-130,y:VH-62,w:260,h:58},
+      hintY:VH-78
+    };
+  },
+  /* FX introspection for tests */
+  fxStats:function(){
+    var a=0; for(var i=0;i<parts.length;i++) if(parts[i].on) a++;
+    return {active:a, cap:parts.length, ambCap:FX.ambCap,
+            shake:Math.round(shake*100)/100, hitStop:G.hitStop||0,
+            cine:!!G.cine, lantern:Math.round(lanternA()*1000)/1000};
+  },
+  fxEmit:function(kind,x,y){ burst(x==null?P.x:x, y==null?P.y:y, kind||'sever'); return true; }
+};
+if(typeof globalThis!=='undefined') globalThis.SBSD=SBSD;
+
+/* ---------------- boot ---------------- */
+newRun();
+if(!HEADLESS){
+  G.state='menu';
+  makeSprites(); /* build the pre-rendered light/parallax sprites once */
+  last=performance.now();
+  requestAnimationFrame(frame);
+  document.addEventListener('visibilitychange',function(){
+    if(document.hidden&&(G.state==='play')){G.state='paused';drawPause();}
+  });
+}
+})();
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>

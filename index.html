@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Free Dumb Games</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background:
+      linear-gradient(rgba(2,8,14,.55), rgba(2,8,14,.78)),
+      url('bg.jpg') center center / cover no-repeat fixed #04120c;
+    color: #e8f5e9; min-height: 100vh; padding: 40px 20px 60px;
+  }
+  header { text-align:center; margin-bottom: 44px; }
+  h1 {
+    font-size: clamp(2rem, 7vw, 3.6rem); letter-spacing: .12em; text-transform: uppercase;
+    color: #39ff88; text-shadow: 0 0 18px rgba(57,255,136,.55), 0 0 46px rgba(57,255,136,.25);
+  }
+  header p { margin-top: 10px; color: #9fd8b4; letter-spacing: .28em; text-transform: uppercase; font-size: .8rem; }
+  .grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 22px; max-width: 1080px; margin: 0 auto;
+  }
+  a.card {
+    display:block; text-decoration:none; color:inherit;
+    background: linear-gradient(160deg, rgba(10,36,24,.88), rgba(3,16,10,.92)); backdrop-filter: blur(3px);
+    border: 1px solid #1d5c3a; border-radius: 14px; padding: 28px 24px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.6), inset 0 1px 0 rgba(57,255,136,.15);
+    transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+  }
+  a.card:hover, a.card:active {
+    transform: translateY(-4px); border-color:#39ff88;
+    box-shadow: 0 16px 38px rgba(0,0,0,.7), 0 0 22px rgba(57,255,136,.35);
+  }
+  .card h2 { font-size: 1.35rem; letter-spacing:.04em; color:#d6ffe4; margin-bottom: 8px; }
+  .card .tag { color:#ffb300; font-size:.72rem; letter-spacing:.24em; text-transform:uppercase; margin-bottom: 12px; }
+  .card p { color:#a9cbb4; font-size:.95rem; line-height:1.5; }
+  .card .play { margin-top:18px; color:#39ff88; font-weight:700; letter-spacing:.18em; font-size:.8rem; text-transform:uppercase; }
+  footer { text-align:center; margin-top:52px; color:#5f8a6e; font-size:.85rem; letter-spacing:.14em; text-transform:uppercase; }
+
+  @keyframes bgdrift { 0%{background-position:50% 40%} 50%{background-position:50% 60%} 100%{background-position:50% 40%} }
+  body { animation: bgdrift 40s ease-in-out infinite; }
+  @keyframes titleglow {
+    0%,100%{ text-shadow:0 0 18px rgba(57,255,136,.55),0 0 46px rgba(57,255,136,.25),0 0 90px rgba(255,0,200,.25); }
+    50%{ text-shadow:0 0 26px rgba(57,255,136,.9),0 0 70px rgba(0,200,255,.5),0 0 120px rgba(255,0,200,.45); }
+  }
+  h1 { animation: titleglow 3.2s ease-in-out infinite; }
+  @keyframes floaty { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+  header p { animation: floaty 4s ease-in-out infinite; }
+  a.card { position:relative; overflow:hidden; }
+  a.card::after {
+    content:''; position:absolute; top:0; left:-80%; width:55%; height:100%;
+    background:linear-gradient(105deg, transparent, rgba(255,255,255,.14), transparent);
+    transform:skewX(-20deg); transition:left .6s ease; pointer-events:none;
+  }
+  a.card:hover::after, a.card:active::after { left:130%; }
+  a.card:hover { transform:translateY(-6px) scale(1.02); }
+  .card .play { transition:letter-spacing .25s ease; }
+  a.card:hover .play { letter-spacing:.34em; }
+  #flies { position:fixed; inset:0; pointer-events:none; z-index:1; }
+  header, main, footer { position:relative; z-index:2; }
+</style>
+</head>
+<body>
+
+<canvas id="flies"></canvas>
+<script>
+(function(){
+  var c=document.getElementById('flies'),x=c.getContext('2d'),W,H,ps=[];
+  function size(){W=c.width=innerWidth;H=c.height=innerHeight;}
+  size();addEventListener('resize',size);
+  var cols=['57,255,136','255,179,0','0,220,255','255,0,200'];
+  for(var i=0;i<70;i++)ps.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,
+    r:.8+Math.random()*2.2,s:.15+Math.random()*.5,ph:Math.random()*6.28,col:cols[i%4]});
+  (function tick(t){
+    x.clearRect(0,0,W,H);
+    for(var i=0;i<ps.length;i++){var p=ps[i];
+      p.y-=p.s;p.x+=Math.sin(t/900+p.ph)*.35;
+      if(p.y<-6){p.y=H+6;p.x=Math.random()*W;}
+      var a=.35+.65*Math.abs(Math.sin(t/700+p.ph));
+      x.beginPath();x.arc(p.x,p.y,p.r,0,6.29);
+      x.fillStyle='rgba('+p.col+','+a+')';
+      x.shadowColor='rgba('+p.col+',.9)';x.shadowBlur=12;x.fill();x.shadowBlur=0;
+    }
+    requestAnimationFrame(tick);
+  })(0);
+})();
+</script>
+<header>
+  <h1>Free Dumb Games</h1>
+  <p>Bayou-built &middot; Play free in your browser</p>
+</header>
+<main class="grid">
+  <a class="card" href="swamp-strike/">
+    <div class="tag">3D Airboat Shooter</div>
+    <h2>Swamp Strike 3D</h2>
+    <p>Always moving, guns fire themselves &mdash; and kick you back when they do. Slide to steer, hold to boost, survive the bayou.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="bayou-drift/">
+    <div class="tag">Neon Airboat Assault</div>
+    <h2>Bayou Drift</h2>
+    <p>Pilot a hover-fan swamp boat through a bio-luminescent wetland. There are no brakes &mdash; only the fan.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="swamp-runner/">
+    <div class="tag">Futuristic Airboat Arcade</div>
+    <h2>HYDROMOTO // Swamp Runner</h2>
+    <p>The fan never stops. Fire your cannon, mind the recoil, and run quests: fish, search, catch, fight.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="summer-games/">
+    <div class="tag">Hacky Sack + Trick School</div>
+    <h2>Summer Games 2026</h2>
+    <p>Juggle the sack, land skateboard tricks, stack coins and daily rewards in the locker room.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="hacky-sack-3d/">
+    <div class="tag">Flagship, Now in 3D</div>
+    <h2>Hacky Sack Hero 3D</h2>
+    <p>The full game in real 3D &mdash; creator, shop, 12 modes, 8 worlds, true tumble and squash physics.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="slang-dat-thang/">
+    <div class="tag">3D Swipe-Throwing</div>
+    <h2>Slang dat Thang</h2>
+    <p>Slang it with your thumb: tee-off, javelin, Jenga tower, frisbee golf. Power is all in the swipe.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="fingerboard/">
+    <div class="tag">Finger Skateboard</div>
+    <h2>Fingerboard Hybrid</h2>
+    <p>Real finger skating &mdash; quarter pipe, vert, combos, paint shop. Turn your phone sideways.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="crawfish-protocol/">
+    <div class="tag">Bayou Survival</div>
+    <h2>Crawfish Protocol</h2>
+    <p>Top-down swamp survival across 15 chapters, Cameron to New Orleans. The bayou does not forgive.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="catacombs/">
+    <div class="tag">Dungeon Crawler</div>
+    <h2>Swamp Dawg Catacombs</h2>
+    <p>Sprite-hero dungeon crawling under the bayou. Go deep, come back heavier.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="soulbound/">
+    <div class="tag">Side-Scrolling Story</div>
+    <h2>SOULBOUND x Swamp Dawg</h2>
+    <p>Sever amber chains, never people. Contraband Bayou, five spirit companions, and the Witness vs. the Hush.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="43-stops/">
+    <div class="tag">The Original Swamp Dawg</div>
+    <h2>Swamp Dawg &mdash; 43 Stops</h2>
+    <p>The one that started it: 43 stops through the bayou, also live on itch.io.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="https://hacky-sack-hero.vercel.app">
+    <div class="tag">The Flagship</div>
+    <h2>Hacky Sack Hero</h2>
+    <p>Physics kicking, combos, 12 modes, 8 worlds. The original Free Dumb arcade game.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+  <a class="card" href="https://swamp-dawg-3d.vercel.app">
+    <div class="tag">3D Base Defense</div>
+    <h2>Swamp Dawg 3D</h2>
+    <p>Build by day on the bayou, defend by night. Train gators, run the water, hold the camp.</p>
+    <div class="play">Play now &rarr;</div>
+  </a>
+</main>
+<footer>More from Free Dumb</footer>
+<script defer src="/_vercel/insights/script.js"></script>
+</body>
+</html>
