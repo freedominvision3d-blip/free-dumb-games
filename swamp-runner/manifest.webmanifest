@@ -1,0 +1,31 @@
+{
+  "name": "HYDROMOTO // Swamp Runner",
+  "short_name": "Swamp Runner",
+  "description": "Futuristic airboat arcade. Fire your cannon, mind the recoil, run quests.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#040c0a",
+  "background_color": "#040c0a",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
