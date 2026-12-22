@@ -128,6 +128,15 @@ TARGETS = {
         cache="fdg-hacky-sack-3d", initials="HS", lines=["HACKY SACK", "HERO 3D"],
         colors=("#1a0f2e", "#07040f", "#f093fb", "#4facfe"),
     ),
+    # Added Dec 22, 2026 — Joshua's canvas-engine v2, replaces pulled cards.
+    "swamp-dawg-survival": dict(
+        dir="swamp-dawg-survival", name="Swamp Dawg: Louisiana Survival",
+        short_name="Swamp Dawg",
+        description="43 levels from Cameron to New Orleans. Aliens, zombies, gris-gris — survive the bayou.",
+        orientation="portrait", theme="#04120c", background="#04120c",
+        cache="fdg-swamp-dawg-survival", initials="SD", lines=["SWAMP DAWG", "SURVIVAL"],
+        colors=("#0c2a16", "#030a05", "#ffb300", "#39ff88"),
+    ),
     "swamp-dawg-3d-standalone": dict(
         dir=SWAMP_DAWG_SITE, name="Swamp Dawg 3D", short_name="Swamp Dawg 3D",
         description="3D base defense: build by day on the bayou, defend by night. Hold the camp.",
@@ -137,6 +146,13 @@ TARGETS = {
     ),
 }
 ALL_EXCLUDES = {"hacky-sack-3d"}  # see module docstring
+
+# The GitHub workflow (.github/workflows/generate-pwa-icons.yml) runs an
+# explicit slug list, and the Muse GitHub connector cannot edit workflow
+# files (no Workflows permission — it was committed via Joshua's Chrome).
+# So games added after the workflow was written ride along with a listed
+# slug: running "hub" also generates these targets' icons/manifest/sw.
+ALSO_RUN = {"hub": ["swamp-dawg-survival"]}
 
 
 # ---------------------------------------------------------------- icons
@@ -466,6 +482,13 @@ def main():
         slugs = [args.target]
     else:
         ap.error("unknown target %r" % args.target)
+    expanded = []
+    for slug in slugs:
+        expanded.append(slug)
+        for extra in ALSO_RUN.get(slug, []):
+            if extra not in expanded and extra not in slugs:
+                expanded.append(extra)
+    slugs = expanded
     for slug in slugs:
         run_target(slug, args.version)
     print("Done: %d target(s). Nothing deployed — stage/commit is a separate step." % len(slugs))
