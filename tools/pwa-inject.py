@@ -59,7 +59,7 @@ TARGETS = {
     ),
     "bayou-drift": dict(
         dir="bayou-drift", name="Bayou Drift", short_name="Bayou Drift",
-        description="Neon airboat assault through a bio-luminescent wetland. No brakes — only the fan.",
+        description="Bayou Patrol vs Poacher Raiders. Drift the fan boat, hold fire, run Cameron to New Orleans.",
         orientation="portrait", theme="#03150f", background="#000000",
         cache="fdg-bayou-drift", initials="BD", lines=["BAYOU", "DRIFT"],
         colors=("#0a0218", "#000000", "#00fff2", "#ff2bd6"),
@@ -100,8 +100,8 @@ TARGETS = {
         colors=("#2e0a06", "#0d0503", "#ff3b1f", "#ffb300"),
     ),
     "catacombs": dict(
-        dir="catacombs", name="Swamp Dawg Catacombs", short_name="Catacombs",
-        description="Sprite-hero dungeon crawling under the bayou. Go deep, come back heavier.",
+        dir="catacombs", name="Swamp Dawg Catacombs 3D", short_name="Catacombs 3D",
+        description="43-stop 3D dungeon campaign, Lafayette to Jackson Square. Gather, craft, survive the dark.",
         orientation="portrait", theme="#0a0d0a", background="#0a0d0a",
         cache="fdg-catacombs", initials="SC", lines=["SWAMP DAWG", "CATACOMBS"],
         colors=("#160a24", "#05030c", "#9d4dff", "#39ff88"),

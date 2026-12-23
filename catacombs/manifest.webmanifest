@@ -1,7 +1,7 @@
 {
-  "name": "Swamp Dawg Catacombs",
-  "short_name": "Catacombs",
-  "description": "Sprite-hero dungeon crawling under the bayou. Go deep, come back heavier.",
+  "name": "Swamp Dawg Catacombs 3D",
+  "short_name": "Catacombs 3D",
+  "description": "43-stop 3D dungeon campaign, Lafayette to Jackson Square. Gather, craft, survive the dark.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
