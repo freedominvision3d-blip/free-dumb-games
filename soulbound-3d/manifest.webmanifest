@@ -1,0 +1,31 @@
+{
+  "name": "Swamp Dawg \u00d7 SOULBOUND 3D",
+  "short_name": "SOULBOUND 3D",
+  "description": "Five chapters in 3D. Bind souls, release souls \u2014 never sever people.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#14040a",
+  "background_color": "#14040a",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
