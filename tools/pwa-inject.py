@@ -30,6 +30,8 @@ stale-while-revalidate, skipWaiting + clients.claim, old caches deleted on
 activate. The hub precaches only its shell; games precache only themselves.
 """
 import argparse
+import base64
+import glob
 import json
 import os
 import re
@@ -46,8 +48,12 @@ TARGETS = {
         dir=".", name="Free Dumb Games", short_name="Free Dumb Games",
         description="Bayou-built free games. Play in your browser or install the whole arcade.",
         orientation="portrait", theme="#04120c", background="#04120c",
-        cache="fdg-hub", precache=["index.html", "bg.jpg", "manifest.webmanifest",
-                                   "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
+        # version=2: Dec 26, 2026 hub redesign — force installed hub PWAs to
+        # drop the v1 cache. Baked into the target (not just --version) so the
+        # GitHub workflow, which runs slugs with no --version, keeps the bump.
+        cache="fdg-hub", version=2,
+        precache=["index.html", "assets/hub-bg.jpg", "manifest.webmanifest",
+                  "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
         icon_from="bg.jpg", hub=True,
     ),
     "swamp-strike": dict(
@@ -137,6 +143,35 @@ TARGETS = {
         cache="fdg-swamp-dawg-survival", initials="SD", lines=["SWAMP DAWG", "SURVIVAL"],
         colors=("#0c2a16", "#030a05", "#ffb300", "#39ff88"),
     ),
+    # Added Dec 26, 2026 — batch two (v1.1 fix passes), hub redesign launch.
+    "gyro-labyrinth": dict(
+        dir="gyro-labyrinth", name="Gyro Labyrinth 3D", short_name="Gyro Labyrinth",
+        description="Tilt/gyro marble labyrinth across 28 levels. The Hunter is on your tail.",
+        orientation="portrait", theme="#04140a", background="#04140a",
+        cache="fdg-gyro-labyrinth", initials="GL", lines=["GYRO", "LABYRINTH"],
+        colors=("#0a2e14", "#020a04", "#76ff03", "#00e5ff"),
+    ),
+    "pyramid-chess": dict(
+        dir="pyramid-chess", name="Pyramid Chess", short_name="Pyramid Chess",
+        description="Chess on a stepped pyramid with a card deck. Contraband Bayou rules apply.",
+        orientation="portrait", theme="#140e02", background="#140e02",
+        cache="fdg-pyramid-chess", initials="PC", lines=["PYRAMID", "CHESS"],
+        colors=("#2e2004", "#0a0601", "#ffd23f", "#ff6b1a"),
+    ),
+    "sacred-deck": dict(
+        dir="sacred-deck", name="Sacred Deck", short_name="Sacred Deck",
+        description="Sacred-geometry roguelite: Platonic solids, a card board, runs that persist.",
+        orientation="portrait", theme="#12041e", background="#12041e",
+        cache="fdg-sacred-deck", initials="SD", lines=["SACRED", "DECK"],
+        colors=("#24083e", "#070110", "#e040fb", "#ffd23f"),
+    ),
+    "soulbound-3d": dict(
+        dir="soulbound-3d", name="Swamp Dawg × SOULBOUND 3D", short_name="SOULBOUND 3D",
+        description="Five chapters in 3D. Bind souls, release souls — never sever people.",
+        orientation="portrait", theme="#14040a", background="#14040a",
+        cache="fdg-soulbound-3d", initials="SB3", lines=["SOULBOUND", "3D"],
+        colors=("#2e0a14", "#0a0205", "#ff3e6c", "#ffb300"),
+    ),
     "swamp-dawg-3d-standalone": dict(
         dir=SWAMP_DAWG_SITE, name="Swamp Dawg 3D", short_name="Swamp Dawg 3D",
         description="3D base defense: build by day on the bayou, defend by night. Hold the camp.",
@@ -152,7 +187,28 @@ ALL_EXCLUDES = {"hacky-sack-3d"}  # see module docstring
 # files (no Workflows permission — it was committed via Joshua's Chrome).
 # So games added after the workflow was written ride along with a listed
 # slug: running "hub" also generates these targets' icons/manifest/sw.
-ALSO_RUN = {"hub": ["swamp-dawg-survival"]}
+ALSO_RUN = {"hub": ["swamp-dawg-survival", "gyro-labyrinth", "pyramid-chess",
+                    "sacred-deck", "soulbound-3d"]}
+
+
+def decode_b64_assets():
+    """Binary images (hub key art, card screenshots) can't be pushed through
+    the text-only GitHub connector, so they land in the repo as .b64 text
+    under assets/ and this step materializes them in-repo when the workflow
+    runs the injector. Idempotent: decodes every assets/**/*.b64 to the same
+    path without the .b64 suffix, overwriting. The .b64 files stay in place."""
+    assets = os.path.join(TREE, "assets")
+    for src in sorted(glob.glob(os.path.join(assets, "**", "*.b64"), recursive=True)):
+        dst = src[:-len(".b64")]
+        if os.path.commonpath([assets, dst]) != assets:
+            raise SystemExit("ERROR: refusing to decode outside assets/: %s" % src)
+        with open(src, "rb") as f:
+            data = base64.b64decode(f.read(), validate=False)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "wb") as f:
+            f.write(data)
+        print("decoded %s -> %s (%d bytes)" % (os.path.relpath(src, TREE),
+                                              os.path.relpath(dst, TREE), len(data)))
 
 
 # ---------------------------------------------------------------- icons
@@ -453,8 +509,10 @@ def inject_html(cfg, folder):
         f.write(html)
 
 
-def run_target(slug, version):
+def run_target(slug, version=None):
     cfg = TARGETS[slug]
+    if version is None:
+        version = cfg.get("version", 1)
     folder = cfg["dir"] if os.path.isabs(cfg["dir"]) else os.path.join(TREE, cfg["dir"])
     folder = os.path.normpath(folder)
     if not os.path.isfile(os.path.join(folder, "index.html")):
@@ -469,8 +527,9 @@ def run_target(slug, version):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("target", help="'all', 'list', or a target slug: " + ", ".join(TARGETS))
-    ap.add_argument("--version", type=int, default=1,
-                    help="cache version stamped into sw.js (default 1). Bump to force old caches out.")
+    ap.add_argument("--version", type=int, default=None,
+                    help="cache version stamped into sw.js. Default: each target's own "
+                         "version (hub=2, games=1). Pass explicitly to force old caches out.")
     args = ap.parse_args()
     if args.target == "list":
         for slug in TARGETS:
@@ -489,6 +548,7 @@ def main():
             if extra not in expanded and extra not in slugs:
                 expanded.append(extra)
     slugs = expanded
+    decode_b64_assets()
     for slug in slugs:
         run_target(slug, args.version)
     print("Done: %d target(s). Nothing deployed — stage/commit is a separate step." % len(slugs))
