@@ -4,63 +4,159 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Free Dumb Games</title>
+<meta name="description" content="Bayou-built free games. Play in your browser or install the whole arcade.">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
   body {
-    font-family: 'Segoe UI', system-ui, sans-serif;
+    font-family:'Segoe UI',system-ui,-apple-system,sans-serif;
+    background:#020a06; color:#e8f5e9; min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  body.locked { overflow:hidden; }
+  /* Fixed key art + dark wet-bayou grade so cards stay readable */
+  .bg { position:fixed; inset:0; z-index:0;
+    background:url('assets/hub-bg.jpg') center 18% / cover no-repeat #020a06; }
+  .bg::after { content:''; position:absolute; inset:0;
     background:
-      linear-gradient(rgba(2,8,14,.55), rgba(2,8,14,.78)),
-      url('bg.jpg') center center / cover no-repeat fixed #04120c;
-    color: #e8f5e9; min-height: 100vh; padding: 40px 20px 60px;
-  }
-  header { text-align:center; margin-bottom: 44px; }
-  h1 {
-    font-size: clamp(2rem, 7vw, 3.6rem); letter-spacing: .12em; text-transform: uppercase;
-    color: #39ff88; text-shadow: 0 0 18px rgba(57,255,136,.55), 0 0 46px rgba(57,255,136,.25);
-  }
-  header p { margin-top: 10px; color: #9fd8b4; letter-spacing: .28em; text-transform: uppercase; font-size: .8rem; }
-  .grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 22px; max-width: 1080px; margin: 0 auto;
-  }
-  a.card {
-    display:block; text-decoration:none; color:inherit;
-    background: linear-gradient(160deg, rgba(10,36,24,.88), rgba(3,16,10,.92)); backdrop-filter: blur(3px);
-    border: 1px solid #1d5c3a; border-radius: 14px; padding: 28px 24px;
-    box-shadow: 0 10px 30px rgba(0,0,0,.6), inset 0 1px 0 rgba(57,255,136,.15);
-    transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
-  }
-  a.card:hover, a.card:active {
-    transform: translateY(-4px); border-color:#39ff88;
-    box-shadow: 0 16px 38px rgba(0,0,0,.7), 0 0 22px rgba(57,255,136,.35);
-  }
-  .card h2 { font-size: 1.35rem; letter-spacing:.04em; color:#d6ffe4; margin-bottom: 8px; }
-  .card .tag { color:#ffb300; font-size:.72rem; letter-spacing:.24em; text-transform:uppercase; margin-bottom: 12px; }
-  .card p { color:#a9cbb4; font-size:.95rem; line-height:1.5; }
-  .card .play { margin-top:18px; color:#39ff88; font-weight:700; letter-spacing:.18em; font-size:.8rem; text-transform:uppercase; }
-  footer { text-align:center; margin-top:52px; color:#5f8a6e; font-size:.85rem; letter-spacing:.14em; text-transform:uppercase; }
-
-  @keyframes bgdrift { 0%{background-position:50% 40%} 50%{background-position:50% 60%} 100%{background-position:50% 40%} }
-  body { animation: bgdrift 40s ease-in-out infinite; }
-  @keyframes titleglow {
-    0%,100%{ text-shadow:0 0 18px rgba(57,255,136,.55),0 0 46px rgba(57,255,136,.25),0 0 90px rgba(255,0,200,.25); }
-    50%{ text-shadow:0 0 26px rgba(57,255,136,.9),0 0 70px rgba(0,200,255,.5),0 0 120px rgba(255,0,200,.45); }
-  }
-  h1 { animation: titleglow 3.2s ease-in-out infinite; }
-  @keyframes floaty { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
-  header p { animation: floaty 4s ease-in-out infinite; }
-  a.card { position:relative; overflow:hidden; }
-  a.card::after {
-    content:''; position:absolute; top:0; left:-80%; width:55%; height:100%;
-    background:linear-gradient(105deg, transparent, rgba(255,255,255,.14), transparent);
-    transform:skewX(-20deg); transition:left .6s ease; pointer-events:none;
-  }
-  a.card:hover::after, a.card:active::after { left:130%; }
-  a.card:hover { transform:translateY(-6px) scale(1.02); }
-  .card .play { transition:letter-spacing .25s ease; }
-  a.card:hover .play { letter-spacing:.34em; }
-  #flies { position:fixed; inset:0; pointer-events:none; z-index:1; }
+      linear-gradient(180deg, rgba(2,10,6,.42) 0%, rgba(2,10,6,.18) 34%, rgba(2,10,6,.72) 68%, rgba(1,6,4,.96) 100%),
+      radial-gradient(120% 60% at 50% 0%, transparent 40%, rgba(0,0,0,.55) 100%); }
+  #flies { position:fixed; inset:0; pointer-events:none; z-index:1; opacity:.5; }
   header, main, footer { position:relative; z-index:2; }
+
+  /* ---------- Hero: title over the art, centerpiece left clear ---------- */
+  header { min-height:78svh; display:flex; flex-direction:column; align-items:center;
+    text-align:center; padding:max(28px,env(safe-area-inset-top)) 20px 0; }
+  .kicker { color:#ffb300; letter-spacing:.42em; text-transform:uppercase;
+    font-size:.68rem; font-weight:700; text-shadow:0 2px 12px rgba(0,0,0,.9); }
+  h1 { margin-top:12px; font-size:clamp(2.5rem,9vw,4.6rem); line-height:1.02;
+    letter-spacing:.1em; text-transform:uppercase; font-weight:900; color:#39ff88;
+    text-shadow:0 0 18px rgba(57,255,136,.55),0 0 46px rgba(57,255,136,.28),0 4px 22px rgba(0,0,0,.85);
+    animation:titleglow 3.2s ease-in-out infinite; }
+  @keyframes titleglow {
+    0%,100%{ text-shadow:0 0 18px rgba(57,255,136,.55),0 0 46px rgba(57,255,136,.25),0 0 90px rgba(255,0,200,.22),0 4px 22px rgba(0,0,0,.85); }
+    50%{ text-shadow:0 0 26px rgba(57,255,136,.9),0 0 70px rgba(0,200,255,.45),0 0 120px rgba(255,0,200,.4),0 4px 22px rgba(0,0,0,.85); } }
+  header .sub { margin-top:14px; color:#d6ffe4; letter-spacing:.3em; text-transform:uppercase;
+    font-size:.78rem; font-weight:600; text-shadow:0 2px 14px rgba(0,0,0,.95); }
+  .hero-spacer { flex:1; min-height:120px; }
+  .hero-stats { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; padding-bottom:18px; }
+  .hero-stats span { background:rgba(3,16,10,.72); border:1px solid rgba(57,255,136,.45);
+    color:#d6ffe4; border-radius:999px; padding:7px 14px; font-size:.72rem; font-weight:700;
+    letter-spacing:.16em; text-transform:uppercase; backdrop-filter:blur(4px); }
+  .scroll-cue { color:#39ff88; font-size:.7rem; letter-spacing:.34em; text-transform:uppercase;
+    font-weight:700; padding-bottom:26px; text-shadow:0 2px 12px rgba(0,0,0,.9);
+    animation:floaty 2.6s ease-in-out infinite; }
+  @keyframes floaty { 0%,100%{transform:translateY(0)} 50%{transform:translateY(5px)} }
+
+  /* ---------- Grid ---------- */
+  main { background:linear-gradient(180deg, transparent, rgba(1,8,5,.88) 90px, rgba(1,8,5,.97) 320px);
+    padding:34px 18px 10px; }
+  .section-head { max-width:1240px; margin:0 auto 20px; display:flex; align-items:baseline;
+    gap:14px; flex-wrap:wrap; }
+  .section-head h2 { font-size:1.5rem; letter-spacing:.14em; text-transform:uppercase; color:#fff; }
+  .section-head p { color:#9fd8b4; font-size:.85rem; letter-spacing:.06em; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(272px,1fr));
+    gap:20px; max-width:1240px; margin:0 auto; }
+
+  a.card { --accent:#39ff88; position:relative; display:flex; flex-direction:column;
+    text-decoration:none; color:inherit; overflow:hidden; border-radius:16px;
+    background:linear-gradient(165deg, rgba(12,34,22,.94), rgba(3,14,9,.97));
+    border:1px solid color-mix(in srgb, var(--accent) 42%, #0a2013);
+    box-shadow:0 14px 34px rgba(0,0,0,.65), inset 0 1px 0 rgba(255,255,255,.06);
+    transition:transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+  a.card:hover, a.card:focus-visible { transform:translateY(-6px); border-color:var(--accent);
+    box-shadow:0 22px 44px rgba(0,0,0,.75), 0 0 26px color-mix(in srgb, var(--accent) 38%, transparent);
+    outline:none; }
+  a.card::after { content:''; position:absolute; top:0; left:-90%; width:55%; height:100%; z-index:3;
+    background:linear-gradient(105deg, transparent, rgba(255,255,255,.16), transparent);
+    transform:skewX(-20deg); transition:left .6s ease; pointer-events:none; }
+  a.card:hover::after, a.card:active::after { left:140%; }
+  .art { position:relative; display:block; aspect-ratio:16/10; overflow:hidden; background:#000; }
+  .art img { width:100%; height:100%; object-fit:cover; object-position:center 42%; display:block;
+    transition:transform .35s ease; }
+  a.card:hover .art img { transform:scale(1.05); }
+  .art::after { content:''; position:absolute; inset:0;
+    background:linear-gradient(180deg, transparent 55%, rgba(2,10,6,.72)); }
+  .badge-new { position:absolute; top:10px; left:10px; z-index:2; background:var(--accent);
+    color:#02120a; font-size:.66rem; font-weight:900; letter-spacing:.18em;
+    padding:4px 9px; border-radius:6px; box-shadow:0 4px 14px rgba(0,0,0,.6); }
+  .card-body { display:flex; flex-direction:column; gap:7px; padding:16px 18px 18px; flex:1; }
+  .tag { color:var(--accent); font-size:.68rem; font-weight:800; letter-spacing:.22em; text-transform:uppercase; }
+  .card-title { font-size:1.22rem; font-weight:800; letter-spacing:.02em; color:#fff; line-height:1.2; }
+  .desc { color:#a9cbb4; font-size:.9rem; line-height:1.5; flex:1;
+    display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+  .card-foot { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:8px; }
+  .play { color:var(--accent); font-weight:800; letter-spacing:.18em; font-size:.76rem;
+    text-transform:uppercase; transition:letter-spacing .25s ease; }
+  a.card:hover .play { letter-spacing:.3em; }
+  .chip { color:#9fd8b4; border:1px solid rgba(159,216,180,.4); border-radius:999px;
+    padding:3px 9px; font-size:.62rem; font-weight:700; letter-spacing:.14em; text-transform:uppercase;
+    white-space:nowrap; }
+  footer { text-align:center; padding:52px 20px 64px; color:#5f8a6e; font-size:.82rem;
+    letter-spacing:.2em; text-transform:uppercase; background:rgba(1,8,5,.97); }
+
+  /* ---------- Preview modal ---------- */
+  .modal-backdrop { position:fixed; inset:0; z-index:60; background:rgba(0,4,2,.82);
+    backdrop-filter:blur(6px); display:flex; align-items:flex-end; justify-content:center;
+    opacity:0; pointer-events:none; transition:opacity .2s ease; }
+  .modal-backdrop.open { opacity:1; pointer-events:auto; }
+  .modal { --accent:#39ff88; width:min(720px,100%); max-height:94svh; overflow-y:auto;
+    background:linear-gradient(170deg,#0c2416,#030f08 60%); color:#e8f5e9;
+    border:1px solid color-mix(in srgb, var(--accent) 55%, #0a2013);
+    border-radius:22px 22px 0 0; box-shadow:0 -18px 60px rgba(0,0,0,.8), 0 0 34px color-mix(in srgb, var(--accent) 26%, transparent);
+    transform:translateY(26px); transition:transform .22s ease; }
+  .modal-backdrop.open .modal { transform:translateY(0); }
+  @media (min-width:720px) {
+    .modal-backdrop { align-items:center; padding:28px; }
+    .modal { border-radius:22px; }
+  }
+  .gallery { position:relative; background:#000; }
+  .slides { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; }
+  .slides::-webkit-scrollbar { display:none; }
+  .slides img { flex:0 0 100%; width:100%; height:min(54svh,520px); object-fit:contain;
+    scroll-snap-align:center; background:#000; }
+  .gal-btn { position:absolute; top:50%; transform:translateY(-50%); z-index:2;
+    width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,255,255,.35);
+    background:rgba(2,12,7,.72); color:#fff; font-size:1.25rem; cursor:pointer; line-height:1; }
+  .gal-prev { left:10px; } .gal-next { right:10px; }
+  .dots { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); display:flex; gap:7px; }
+  .dots i { width:8px; height:8px; border-radius:50%; background:rgba(255,255,255,.35); }
+  .dots i.on { background:var(--accent); box-shadow:0 0 10px var(--accent); }
+  .modal-close { position:absolute; top:10px; right:10px; z-index:3; width:40px; height:40px;
+    border-radius:50%; border:1px solid rgba(255,255,255,.35); background:rgba(2,12,7,.78);
+    color:#fff; font-size:1.15rem; cursor:pointer; line-height:1; }
+  .modal-body { padding:20px 22px 26px; }
+  .modal-body .tag { font-size:.72rem; }
+  .modal-body h2 { font-size:1.7rem; color:#fff; margin:6px 0 10px; line-height:1.15; }
+  .modal-body p { color:#b9d8c2; line-height:1.6; font-size:.98rem; }
+  .modal-actions { display:flex; flex-wrap:wrap; gap:12px; margin-top:20px; align-items:center; }
+  .btn-play { background:var(--accent); color:#02120a; text-decoration:none; font-weight:900;
+    letter-spacing:.14em; text-transform:uppercase; font-size:.9rem; padding:14px 30px;
+    border-radius:999px; box-shadow:0 8px 26px color-mix(in srgb, var(--accent) 45%, transparent); }
+  .btn-play:hover, .btn-play:focus-visible { filter:brightness(1.12); outline:none; }
+  .btn-close { background:transparent; color:#d6ffe4; border:1px solid rgba(214,255,228,.45);
+    font-weight:700; letter-spacing:.14em; text-transform:uppercase; font-size:.82rem;
+    padding:13px 24px; border-radius:999px; cursor:pointer; }
+  .install-note { margin-top:16px; color:#9fd8b4; font-size:.86rem; line-height:1.55;
+    border:1px dashed rgba(159,216,180,.4); border-radius:12px; padding:11px 14px; }
+  .install-note b { color:#d6ffe4; }
+
+  @media (max-width:640px) {
+    header { min-height:72svh; }
+    main { padding:26px 12px 6px; }
+    .grid { grid-template-columns:repeat(2,1fr); gap:12px; }
+    .card-body { padding:12px 13px 14px; gap:5px; }
+    .card-title { font-size:.98rem; }
+    .tag { font-size:.58rem; letter-spacing:.16em; }
+    .desc { font-size:.78rem; -webkit-line-clamp:3; }
+    .play { font-size:.66rem; }
+    .chip { display:none; }
+    .section-head h2 { font-size:1.2rem; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    *,*::before,*::after { animation:none !important; transition:none !important; }
+    html { scroll-behavior:auto; }
+  }
 </style>
 <!-- FDG-PWA:HEAD:START -->
 <link rel="manifest" href="manifest.webmanifest">
@@ -73,7 +169,7 @@
 <!-- FDG-PWA:HEAD:END -->
 </head>
 <body>
-
+<div class="bg" aria-hidden="true"></div>
 <canvas id="flies"></canvas>
 <script>
 (function(){
@@ -98,84 +194,271 @@
 })();
 </script>
 <header>
+  <div class="kicker">Freedom Vision Presents</div>
   <h1>Free Dumb Games</h1>
-  <p>Bayou-built &middot; Play free in your browser</p>
+  <p class="sub">Bayou-built &middot; Play free in your browser</p>
+  <div class="hero-spacer"></div>
+  <div class="hero-stats"><span>16 Games</span><span>Free to Play</span><span>Installable Apps</span><span>No Downloads</span></div>
+  <div class="scroll-cue">Pick your poison &darr;</div>
 </header>
-<main class="grid">
-  <a class="card" href="swamp-strike/">
-    <div class="tag">3D Airboat Shooter</div>
-    <h2>Swamp Strike 3D</h2>
-    <p>Always moving, guns fire themselves &mdash; and kick you back when they do. Slide to steer, hold to boost, survive the bayou.</p>
-    <div class="play">Play now &rarr;</div>
+<main>
+  <div class="section-head"><h2>The Arcade</h2><p>Tap a game for screenshots &mdash; then hit Play.</p></div>
+  <div class="grid">
+  <a class="card" href="swamp-strike/" data-slug="swamp-strike" style="--accent:#00ffc8" aria-label="Swamp Strike 3D — preview">
+    <span class="art"><img src="assets/cards/swamp-strike-2.jpg" alt="Swamp Strike 3D gameplay" width="640" height="400" loading="eager" fetchpriority="high" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">3D Airboat Shooter</span>
+      <span class="card-title">Swamp Strike 3D</span>
+      <span class="desc">Always moving, guns fire themselves — and kick you back when they do. Slide to steer, hold to boost, survive the bayou.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="summer-games/">
-    <div class="tag">Hacky Sack + Trick School</div>
-    <h2>Summer Games 2026</h2>
-    <p>Juggle the sack, land skateboard tricks, stack coins and daily rewards in the locker room.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="summer-games/" data-slug="summer-games" style="--accent:#ffb300" aria-label="Summer Games 2026 — preview">
+    <span class="art"><img src="assets/cards/summer-games-2.jpg" alt="Summer Games 2026 gameplay" width="640" height="400" loading="eager" fetchpriority="high" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">Hacky Sack + Trick School</span>
+      <span class="card-title">Summer Games 2026</span>
+      <span class="desc">Juggle the sack, land skateboard tricks, stack coins and daily rewards in the locker room.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="hacky-sack-3d/">
-    <div class="tag">Flagship, Now in 3D</div>
-    <h2>Hacky Sack Hero 3D</h2>
-    <p>The full game in real 3D &mdash; creator, shop, 13 modes including Sack Pinball on a huge tilted table, 8 worlds, true tumble and squash physics. Installable as an app.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="hacky-sack-3d/" data-slug="hacky-sack-3d" style="--accent:#ff2bd6" aria-label="Hacky Sack Hero 3D — preview">
+    <span class="art"><img src="assets/cards/hacky-sack-3d-2.jpg" alt="Hacky Sack Hero 3D gameplay" width="640" height="400" loading="eager" fetchpriority="high" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">Flagship, Now in 3D</span>
+      <span class="card-title">Hacky Sack Hero 3D</span>
+      <span class="desc">The full game in real 3D — creator, shop, 13 modes including Sack Pinball on a huge tilted table, 8 worlds, true tumble and squash physics.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="slang-dat-thang/">
-    <div class="tag">3D Swipe-Throwing</div>
-    <h2>Slang dat Thang</h2>
-    <p>Slang it with your thumb: tee-off, javelin, Jenga tower, frisbee golf. Power is all in the swipe.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="slang-dat-thang/" data-slug="slang-dat-thang" style="--accent:#ff6b1a" aria-label="Slang dat Thang — preview">
+    <span class="art"><img src="assets/cards/slang-dat-thang-2.jpg" alt="Slang dat Thang gameplay" width="640" height="400" loading="eager" fetchpriority="high" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">3D Swipe-Throwing</span>
+      <span class="card-title">Slang dat Thang</span>
+      <span class="desc">Slang it with your thumb: tee-off, javelin, Jenga tower, frisbee golf. Power is all in the swipe.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="fingerboard/">
-    <div class="tag">Finger Skateboard</div>
-    <h2>Fingerboard Hybrid</h2>
-    <p>Real finger skating &mdash; quarter pipe, vert, combos, paint shop. Turn your phone sideways.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="fingerboard/" data-slug="fingerboard" style="--accent:#ffe600" aria-label="Fingerboard Hybrid — preview">
+    <span class="art"><img src="assets/cards/fingerboard-2.jpg" alt="Fingerboard Hybrid gameplay" width="640" height="400" loading="lazy" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">Finger Skateboard</span>
+      <span class="card-title">Fingerboard Hybrid</span>
+      <span class="desc">Real finger skating — quarter pipe, vert, combos, paint shop. Turn your phone sideways.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="crawfish-protocol/">
-    <div class="tag">Bayou Survival</div>
-    <h2>Crawfish Protocol</h2>
-    <p>Top-down swamp survival across 15 chapters, Cameron to New Orleans. The bayou does not forgive.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="crawfish-protocol/" data-slug="crawfish-protocol" style="--accent:#ff3b1f" aria-label="Crawfish Protocol — preview">
+    <span class="art"><img src="assets/cards/crawfish-protocol-2.jpg" alt="Crawfish Protocol gameplay" width="640" height="400" loading="lazy" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">Bayou Survival</span>
+      <span class="card-title">Crawfish Protocol</span>
+      <span class="desc">Top-down swamp survival across 15 chapters, Cameron to New Orleans. The bayou does not forgive.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="swamp-dawg-survival/">
-    <div class="tag">43 Levels &middot; Aliens &amp; Zombies</div>
-    <h2>Swamp Dawg: Louisiana Survival</h2>
-    <p>Cameron to New Orleans, 43 levels of bayou survival. Fire, dash, and gris-gris your way through aliens and zombies. Installable as an app.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="swamp-dawg-survival/" data-slug="swamp-dawg-survival" style="--accent:#39ff88" aria-label="Swamp Dawg: Louisiana Survival — preview">
+    <span class="art"><img src="assets/cards/swamp-dawg-survival-2.jpg" alt="Swamp Dawg: Louisiana Survival gameplay" width="640" height="400" loading="lazy" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">43 Levels · Aliens &amp; Zombies</span>
+      <span class="card-title">Swamp Dawg: Louisiana Survival</span>
+      <span class="desc">Cameron to New Orleans, 43 levels of bayou survival. Fire, dash, and gris-gris your way through aliens and zombies.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="bayou-drift/">
-    <div class="tag">Airboat Patrol &middot; 12 Quests</div>
-    <h2>Bayou Drift</h2>
-    <p>Bayou Patrol vs. Poacher Raiders, Cameron to New Orleans. Drift the fan boat, hold fire &mdash; recoil is your brake. Installable as an app.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="bayou-drift/" data-slug="bayou-drift" style="--accent:#00e5ff" aria-label="Bayou Drift — preview">
+    <span class="art"><img src="assets/cards/bayou-drift-2.jpg" alt="Bayou Drift gameplay" width="640" height="400" loading="lazy" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">Airboat Patrol · 12 Quests</span>
+      <span class="card-title">Bayou Drift</span>
+      <span class="desc">Bayou Patrol vs. Poacher Raiders, Cameron to New Orleans. Drift the fan boat, hold fire — recoil is your brake.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="catacombs/">
-    <div class="tag">3D Dungeon Campaign</div>
-    <h2>Swamp Dawg Catacombs 3D</h2>
-    <p>43 stops from Lafayette to Jackson Square in real 3D. Gather, craft, light the fire, and survive the dark. Installable as an app.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="catacombs/" data-slug="catacombs" style="--accent:#9d4dff" aria-label="Swamp Dawg Catacombs 3D — preview">
+    <span class="art"><img src="assets/cards/catacombs-2.jpg" alt="Swamp Dawg Catacombs 3D gameplay" width="640" height="400" loading="lazy" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">3D Dungeon Campaign</span>
+      <span class="card-title">Swamp Dawg Catacombs 3D</span>
+      <span class="desc">43 stops from Lafayette to Jackson Square in real 3D. Gather, craft, light the fire, and survive the dark.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="soulbound/">
-    <div class="tag">Side-Scrolling Story</div>
-    <h2>SOULBOUND x Swamp Dawg</h2>
-    <p>Sever amber chains, never people. Contraband Bayou, five spirit companions, and the Witness vs. the Hush.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="soulbound/" data-slug="soulbound" style="--accent:#ffb300" aria-label="SOULBOUND x Swamp Dawg — preview">
+    <span class="art"><img src="assets/cards/soulbound-2.jpg" alt="SOULBOUND x Swamp Dawg gameplay" width="640" height="400" loading="lazy" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">Side-Scrolling Story</span>
+      <span class="card-title">SOULBOUND x Swamp Dawg</span>
+      <span class="desc">Sever amber chains, never people. Contraband Bayou, five spirit companions, and the Witness vs. the Hush.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="43-stops/">
-    <div class="tag">The Original Swamp Dawg</div>
-    <h2>Swamp Dawg &mdash; 43 Stops</h2>
-    <p>The one that started it: 43 stops through the bayou, also live on itch.io.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="soulbound-3d/" data-slug="soulbound-3d" style="--accent:#ff3e6c" aria-label="Swamp Dawg × SOULBOUND 3D — preview">
+    <span class="art"><img src="assets/cards/soulbound-3d-2.jpg" alt="Swamp Dawg × SOULBOUND 3D gameplay" width="640" height="400" loading="lazy" decoding="async"><span class="badge-new">NEW</span></span>
+    <span class="card-body">
+      <span class="tag">Bind &amp; Release Souls</span>
+      <span class="card-title">Swamp Dawg × SOULBOUND 3D</span>
+      <span class="desc">Five chapters in full 3D. Bind souls, release souls, sever amber chains — never people.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
-  <a class="card" href="https://hacky-sack-hero.vercel.app">
-    <div class="tag">The Flagship</div>
-    <h2>Hacky Sack Hero</h2>
-    <p>Physics kicking, combos, 12 modes, 8 worlds. The original Free Dumb arcade game.</p>
-    <div class="play">Play now &rarr;</div>
+  <a class="card" href="gyro-labyrinth/" data-slug="gyro-labyrinth" style="--accent:#76ff03" aria-label="Gyro Labyrinth 3D — preview">
+    <span class="art"><img src="assets/cards/gyro-labyrinth-2.jpg" alt="Gyro Labyrinth 3D gameplay" width="640" height="400" loading="lazy" decoding="async"><span class="badge-new">NEW</span></span>
+    <span class="card-body">
+      <span class="tag">Tilt Maze · 28 Levels</span>
+      <span class="card-title">Gyro Labyrinth 3D</span>
+      <span class="desc">Tilt your phone and roll the marble through 28 labyrinths — gyro steering, and the Hunter is on your tail.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
   </a>
+  <a class="card" href="pyramid-chess/" data-slug="pyramid-chess" style="--accent:#ffd23f" aria-label="Pyramid Chess — preview">
+    <span class="art"><img src="assets/cards/pyramid-chess-2.jpg" alt="Pyramid Chess gameplay" width="640" height="400" loading="lazy" decoding="async"><span class="badge-new">NEW</span></span>
+    <span class="card-body">
+      <span class="tag">3D Chess Variant</span>
+      <span class="card-title">Pyramid Chess</span>
+      <span class="desc">Chess fought up a stepped pyramid, card deck in hand. Contraband Bayou doesn&#x27;t play by FIDE rules.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
+  </a>
+  <a class="card" href="sacred-deck/" data-slug="sacred-deck" style="--accent:#e040fb" aria-label="Sacred Deck — preview">
+    <span class="art"><img src="assets/cards/sacred-deck-2.jpg" alt="Sacred Deck gameplay" width="640" height="400" loading="lazy" decoding="async"><span class="badge-new">NEW</span></span>
+    <span class="card-body">
+      <span class="tag">Sacred Geometry Roguelite</span>
+      <span class="card-title">Sacred Deck</span>
+      <span class="desc">Platonic solids and a card board in a sacred-geometry roguelite. Your runs persist — so do your mistakes.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
+  </a>
+  <a class="card" href="43-stops/" data-slug="43-stops" style="--accent:#39ff88" aria-label="Swamp Dawg — 43 Stops — preview">
+    <span class="art"><img src="assets/cards/43-stops-2.jpg" alt="Swamp Dawg — 43 Stops gameplay" width="640" height="400" loading="lazy" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">The Original Swamp Dawg</span>
+      <span class="card-title">Swamp Dawg — 43 Stops</span>
+      <span class="desc">The one that started it: 43 stops through the bayou, also live on itch.io.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">Installable</span></span>
+    </span>
+  </a>
+  <a class="card" href="https://hacky-sack-hero.vercel.app" data-slug="hacky-sack-hero" style="--accent:#2979ff" aria-label="Hacky Sack Hero — preview">
+    <span class="art"><img src="assets/cards/hacky-sack-hero-2.jpg" alt="Hacky Sack Hero gameplay" width="640" height="400" loading="lazy" decoding="async"></span>
+    <span class="card-body">
+      <span class="tag">The Flagship</span>
+      <span class="card-title">Hacky Sack Hero</span>
+      <span class="desc">Physics kicking, combos, 12 modes, 8 worlds. The original Free Dumb arcade game.</span>
+      <span class="card-foot"><span class="play">Preview &rarr;</span><span class="chip">External site</span></span>
+    </span>
+  </a>
+  </div>
 </main>
 <footer>More from Free Dumb</footer>
+
+<div class="modal-backdrop" id="preview" aria-hidden="true">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="pv-title">
+    <div class="gallery">
+      <div class="slides" id="pv-slides"></div>
+      <button class="gal-btn gal-prev" id="pv-prev" type="button" aria-label="Previous screenshot">&#8249;</button>
+      <button class="gal-btn gal-next" id="pv-next" type="button" aria-label="Next screenshot">&#8250;</button>
+      <div class="dots" id="pv-dots"></div>
+      <button class="modal-close" id="pv-close" type="button" aria-label="Close preview">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div class="tag" id="pv-tag"></div>
+      <h2 id="pv-title"></h2>
+      <p id="pv-desc"></p>
+      <div class="modal-actions">
+        <a class="btn-play" id="pv-play" href="#">&#9654; Play</a>
+        <button class="btn-close" id="pv-close2" type="button">Close</button>
+      </div>
+      <div class="install-note" id="pv-install"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  'use strict';
+  var GAMES = {"swamp-strike": {"href": "swamp-strike/", "tag": "3D Airboat Shooter", "title": "Swamp Strike 3D", "desc": "Always moving, guns fire themselves \u2014 and kick you back when they do. Slide to steer, hold to boost, survive the bayou.", "accent": "#00ffc8", "new": false, "external": false, "shots": ["assets/cards/swamp-strike-1.jpg", "assets/cards/swamp-strike-2.jpg"]}, "summer-games": {"href": "summer-games/", "tag": "Hacky Sack + Trick School", "title": "Summer Games 2026", "desc": "Juggle the sack, land skateboard tricks, stack coins and daily rewards in the locker room.", "accent": "#ffb300", "new": false, "external": false, "shots": ["assets/cards/summer-games-1.jpg", "assets/cards/summer-games-2.jpg"]}, "hacky-sack-3d": {"href": "hacky-sack-3d/", "tag": "Flagship, Now in 3D", "title": "Hacky Sack Hero 3D", "desc": "The full game in real 3D \u2014 creator, shop, 13 modes including Sack Pinball on a huge tilted table, 8 worlds, true tumble and squash physics.", "accent": "#ff2bd6", "new": false, "external": false, "shots": ["assets/cards/hacky-sack-3d-1.jpg", "assets/cards/hacky-sack-3d-2.jpg"]}, "slang-dat-thang": {"href": "slang-dat-thang/", "tag": "3D Swipe-Throwing", "title": "Slang dat Thang", "desc": "Slang it with your thumb: tee-off, javelin, Jenga tower, frisbee golf. Power is all in the swipe.", "accent": "#ff6b1a", "new": false, "external": false, "shots": ["assets/cards/slang-dat-thang-1.jpg", "assets/cards/slang-dat-thang-2.jpg"]}, "fingerboard": {"href": "fingerboard/", "tag": "Finger Skateboard", "title": "Fingerboard Hybrid", "desc": "Real finger skating \u2014 quarter pipe, vert, combos, paint shop. Turn your phone sideways.", "accent": "#ffe600", "new": false, "external": false, "shots": ["assets/cards/fingerboard-1.jpg", "assets/cards/fingerboard-2.jpg"]}, "crawfish-protocol": {"href": "crawfish-protocol/", "tag": "Bayou Survival", "title": "Crawfish Protocol", "desc": "Top-down swamp survival across 15 chapters, Cameron to New Orleans. The bayou does not forgive.", "accent": "#ff3b1f", "new": false, "external": false, "shots": ["assets/cards/crawfish-protocol-1.jpg", "assets/cards/crawfish-protocol-2.jpg"]}, "swamp-dawg-survival": {"href": "swamp-dawg-survival/", "tag": "43 Levels \u00b7 Aliens & Zombies", "title": "Swamp Dawg: Louisiana Survival", "desc": "Cameron to New Orleans, 43 levels of bayou survival. Fire, dash, and gris-gris your way through aliens and zombies.", "accent": "#39ff88", "new": false, "external": false, "shots": ["assets/cards/swamp-dawg-survival-1.jpg", "assets/cards/swamp-dawg-survival-2.jpg"]}, "bayou-drift": {"href": "bayou-drift/", "tag": "Airboat Patrol \u00b7 12 Quests", "title": "Bayou Drift", "desc": "Bayou Patrol vs. Poacher Raiders, Cameron to New Orleans. Drift the fan boat, hold fire \u2014 recoil is your brake.", "accent": "#00e5ff", "new": false, "external": false, "shots": ["assets/cards/bayou-drift-1.jpg", "assets/cards/bayou-drift-2.jpg"]}, "catacombs": {"href": "catacombs/", "tag": "3D Dungeon Campaign", "title": "Swamp Dawg Catacombs 3D", "desc": "43 stops from Lafayette to Jackson Square in real 3D. Gather, craft, light the fire, and survive the dark.", "accent": "#9d4dff", "new": false, "external": false, "shots": ["assets/cards/catacombs-1.jpg", "assets/cards/catacombs-2.jpg"]}, "soulbound": {"href": "soulbound/", "tag": "Side-Scrolling Story", "title": "SOULBOUND x Swamp Dawg", "desc": "Sever amber chains, never people. Contraband Bayou, five spirit companions, and the Witness vs. the Hush.", "accent": "#ffb300", "new": false, "external": false, "shots": ["assets/cards/soulbound-1.jpg", "assets/cards/soulbound-2.jpg"]}, "soulbound-3d": {"href": "soulbound-3d/", "tag": "Bind & Release Souls", "title": "Swamp Dawg \u00d7 SOULBOUND 3D", "desc": "Five chapters in full 3D. Bind souls, release souls, sever amber chains \u2014 never people.", "accent": "#ff3e6c", "new": true, "external": false, "shots": ["assets/cards/soulbound-3d-1.jpg", "assets/cards/soulbound-3d-2.jpg"]}, "gyro-labyrinth": {"href": "gyro-labyrinth/", "tag": "Tilt Maze \u00b7 28 Levels", "title": "Gyro Labyrinth 3D", "desc": "Tilt your phone and roll the marble through 28 labyrinths \u2014 gyro steering, and the Hunter is on your tail.", "accent": "#76ff03", "new": true, "external": false, "shots": ["assets/cards/gyro-labyrinth-1.jpg", "assets/cards/gyro-labyrinth-2.jpg"]}, "pyramid-chess": {"href": "pyramid-chess/", "tag": "3D Chess Variant", "title": "Pyramid Chess", "desc": "Chess fought up a stepped pyramid, card deck in hand. Contraband Bayou doesn't play by FIDE rules.", "accent": "#ffd23f", "new": true, "external": false, "shots": ["assets/cards/pyramid-chess-1.jpg", "assets/cards/pyramid-chess-2.jpg"]}, "sacred-deck": {"href": "sacred-deck/", "tag": "Sacred Geometry Roguelite", "title": "Sacred Deck", "desc": "Platonic solids and a card board in a sacred-geometry roguelite. Your runs persist \u2014 so do your mistakes.", "accent": "#e040fb", "new": true, "external": false, "shots": ["assets/cards/sacred-deck-1.jpg", "assets/cards/sacred-deck-2.jpg"]}, "43-stops": {"href": "43-stops/", "tag": "The Original Swamp Dawg", "title": "Swamp Dawg \u2014 43 Stops", "desc": "The one that started it: 43 stops through the bayou, also live on itch.io.", "accent": "#39ff88", "new": false, "external": false, "shots": ["assets/cards/43-stops-1.jpg", "assets/cards/43-stops-2.jpg"]}, "hacky-sack-hero": {"href": "https://hacky-sack-hero.vercel.app", "tag": "The Flagship", "title": "Hacky Sack Hero", "desc": "Physics kicking, combos, 12 modes, 8 worlds. The original Free Dumb arcade game.", "accent": "#2979ff", "new": false, "external": true, "shots": ["assets/cards/hacky-sack-hero-1.jpg", "assets/cards/hacky-sack-hero-2.jpg"]}};
+  var backdrop = document.getElementById('preview');
+  var modal = backdrop.querySelector('.modal');
+  var slides = document.getElementById('pv-slides');
+  var dots = document.getElementById('pv-dots');
+  var lastFocus = null;
+
+  function setDot(i){
+    var ds = dots.children;
+    for (var k=0;k<ds.length;k++) ds[k].className = (k===i ? 'on' : '');
+  }
+  slides.addEventListener('scroll', function(){
+    var i = Math.round(slides.scrollLeft / Math.max(1, slides.clientWidth));
+    setDot(Math.min(i, slides.children.length-1));
+  }, {passive:true});
+  function go(dir){
+    slides.scrollBy({left: dir * slides.clientWidth, behavior:'smooth'});
+  }
+  document.getElementById('pv-prev').addEventListener('click', function(){ go(-1); });
+  document.getElementById('pv-next').addEventListener('click', function(){ go(1); });
+
+  function open(slug, card){
+    var g = GAMES[slug]; if (!g) return;
+    lastFocus = card || document.activeElement;
+    modal.style.setProperty('--accent', g.accent);
+    document.getElementById('pv-tag').textContent = g.tag + (g.new ? '  ·  NEW' : '');
+    document.getElementById('pv-title').textContent = g.title;
+    document.getElementById('pv-desc').textContent = g.desc;
+    var play = document.getElementById('pv-play');
+    play.href = g.href;
+    if (g.external) { play.target = '_blank'; play.rel = 'noopener'; }
+    else { play.removeAttribute('target'); play.removeAttribute('rel'); }
+    document.getElementById('pv-install').innerHTML = g.external
+      ? 'This one lives on its own site — <b>Play</b> opens it in a new tab.'
+      : '<b>Want it as an app?</b> Tap <b>Play</b> to open the game, then tap its <b>Install</b> button (or Share &rarr; Add to Home Screen on iPhone). It plays offline after the first visit.';
+    slides.innerHTML = '';
+    dots.innerHTML = '';
+    g.shots.forEach(function(src, i){
+      var img = document.createElement('img');
+      img.src = src; img.alt = g.title + ' screenshot ' + (i+1);
+      img.decoding = 'async'; if (i>0) img.loading = 'lazy';
+      slides.appendChild(img);
+      dots.appendChild(document.createElement('i'));
+    });
+    slides.scrollLeft = 0; setDot(0);
+    backdrop.classList.add('open');
+    backdrop.setAttribute('aria-hidden','false');
+    document.body.classList.add('locked');
+    document.getElementById('pv-close').focus();
+  }
+  function close(){
+    backdrop.classList.remove('open');
+    backdrop.setAttribute('aria-hidden','true');
+    document.body.classList.remove('locked');
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  document.getElementById('pv-close').addEventListener('click', close);
+  document.getElementById('pv-close2').addEventListener('click', close);
+  backdrop.addEventListener('click', function(e){ if (e.target === backdrop) close(); });
+  document.addEventListener('keydown', function(e){
+    if (!backdrop.classList.contains('open')) return;
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowRight') go(1);
+    else if (e.key === 'ArrowLeft') go(-1);
+    else if (e.key === 'Tab') {
+      var f = modal.querySelectorAll('a[href],button:not([disabled])');
+      if (!f.length) return;
+      var first = f[0], last = f[f.length-1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+  var cards = document.querySelectorAll('a.card[data-slug]');
+  Array.prototype.forEach.call(cards, function(card){
+    card.addEventListener('click', function(e){
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      e.preventDefault();
+      open(card.getAttribute('data-slug'), card);
+    });
+  });
+})();
+</script>
 <script defer src="/_vercel/insights/script.js"></script>
 <!-- FDG-PWA:BODY:START -->
 <div id="fdg-install" hidden>
