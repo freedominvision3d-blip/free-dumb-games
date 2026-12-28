@@ -1,0 +1,31 @@
+{
+  "name": "King of the Hill",
+  "short_name": "King of the Hill",
+  "description": "3D chess on a 12x12 stepped mountain. Deck of Fate cards, piece specials \u2014 checkmate, or a safe king on the gold summit.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#050914",
+  "background_color": "#050914",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
