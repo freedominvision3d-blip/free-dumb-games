@@ -135,12 +135,15 @@ TARGETS = {
         colors=("#1a0f2e", "#07040f", "#f093fb", "#4facfe"),
     ),
     # Added Dec 22, 2026 — Joshua's canvas-engine v2, replaces pulled cards.
+    # Dec 27, 2026: swapped to the 3D rebuild (v2.0); version=2 forces
+    # installed PWAs to drop the old 2D cache. Baked in so the GitHub
+    # workflow (no --version) keeps the bump.
     "swamp-dawg-survival": dict(
         dir="swamp-dawg-survival", name="Swamp Dawg: Louisiana Survival",
         short_name="Swamp Dawg",
-        description="43 levels from Cameron to New Orleans. Aliens, zombies, gris-gris — survive the bayou.",
+        description="Now in 3D: 43 levels from Cameron to New Orleans. Aliens, zombies, gris-gris — survive the bayou.",
         orientation="portrait", theme="#04120c", background="#04120c",
-        cache="fdg-swamp-dawg-survival", initials="SD", lines=["SWAMP DAWG", "SURVIVAL"],
+        cache="fdg-swamp-dawg-survival", version=2, initials="SD", lines=["SWAMP DAWG", "SURVIVAL"],
         colors=("#0c2a16", "#030a05", "#ffb300", "#39ff88"),
     ),
     # Added Dec 26, 2026 — batch two (v1.1 fix passes), hub redesign launch.
