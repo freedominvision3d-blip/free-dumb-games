@@ -98,11 +98,15 @@ TARGETS = {
         cache="fdg-fingerboard", initials="FB", lines=["FINGER", "BOARD"],
         colors=("#2a1a08", "#0d0a06", "#ffb020", "#ff5a2a"),
     ),
+    # Dec 28, 2026: swapped to v3.5.2 (movement/sprite fixes, Operator B
+    # dropped, boss re-skinned); version=2 forces installed PWAs to drop
+    # the v3.4.1 cache. Baked in so the GitHub workflow (no --version)
+    # keeps the bump.
     "crawfish-protocol": dict(
         dir="crawfish-protocol", name="Swamp Dawg: The Crawfish Protocol", short_name="Crawfish Protocol",
-        description="Top-down swamp survival across 15 chapters, Cameron to New Orleans.",
+        description="Top-down swamp survival across 15 chapters, Cameron to New Orleans. v3.5.2 movement and sprite rebuild.",
         orientation="portrait", theme="#0a0d0a", background="#0a0d0a",
-        cache="fdg-crawfish-protocol", initials="CP", lines=["CRAWFISH", "PROTOCOL"],
+        cache="fdg-crawfish-protocol", version=2, initials="CP", lines=["CRAWFISH", "PROTOCOL"],
         colors=("#2e0a06", "#0d0503", "#ff3b1f", "#ffb300"),
     ),
     "catacombs": dict(

@@ -1,7 +1,7 @@
 {
   "name": "Swamp Dawg: The Crawfish Protocol",
   "short_name": "Crawfish Protocol",
-  "description": "Top-down swamp survival across 15 chapters, Cameron to New Orleans.",
+  "description": "Top-down swamp survival across 15 chapters, Cameron to New Orleans. v3.5.2 movement and sprite rebuild.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
