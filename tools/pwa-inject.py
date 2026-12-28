@@ -48,10 +48,11 @@ TARGETS = {
         dir=".", name="Free Dumb Games", short_name="Free Dumb Games",
         description="Bayou-built free games. Play in your browser or install the whole arcade.",
         orientation="portrait", theme="#04120c", background="#04120c",
-        # version=2: Dec 26, 2026 hub redesign — force installed hub PWAs to
-        # drop the v1 cache. Baked into the target (not just --version) so the
-        # GitHub workflow, which runs slugs with no --version, keeps the bump.
-        cache="fdg-hub", version=2,
+        # version=3: Dec 28, 2026 King of the Hill added as 17th card —
+        # force installed hub PWAs to drop the v2 cache. Baked into the
+        # target (not just --version) so the GitHub workflow, which runs
+        # slugs with no --version, keeps the bump.
+        cache="fdg-hub", version=3,
         precache=["index.html", "assets/hub-bg.jpg", "manifest.webmanifest",
                   "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
         icon_from="bg.jpg", hub=True,
@@ -179,6 +180,14 @@ TARGETS = {
         cache="fdg-soulbound-3d", initials="SB3", lines=["SOULBOUND", "3D"],
         colors=("#2e0a14", "#0a0205", "#ff3e6c", "#ffb300"),
     ),
+    # Added Dec 28, 2026 — King of the Hill v1.1, 17th hub card.
+    "king-of-the-hill": dict(
+        dir="king-of-the-hill", name="King of the Hill", short_name="King of the Hill",
+        description="3D chess on a 12x12 stepped mountain. Deck of Fate cards, piece specials — checkmate, or a safe king on the gold summit.",
+        orientation="portrait", theme="#050914", background="#050914",
+        cache="fdg-king-of-the-hill", initials="KH", lines=["KING OF", "THE HILL"],
+        colors=("#101a3a", "#050914", "#f0a832", "#7ea6ff"),
+    ),
     "swamp-dawg-3d-standalone": dict(
         dir=SWAMP_DAWG_SITE, name="Swamp Dawg 3D", short_name="Swamp Dawg 3D",
         description="3D base defense: build by day on the bayou, defend by night. Hold the camp.",
@@ -195,7 +204,7 @@ ALL_EXCLUDES = {"hacky-sack-3d"}  # see module docstring
 # So games added after the workflow was written ride along with a listed
 # slug: running "hub" also generates these targets' icons/manifest/sw.
 ALSO_RUN = {"hub": ["swamp-dawg-survival", "gyro-labyrinth", "pyramid-chess",
-                    "sacred-deck", "soulbound-3d"]}
+                    "sacred-deck", "soulbound-3d", "king-of-the-hill"]}
 
 
 def decode_b64_assets():
