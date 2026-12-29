@@ -48,11 +48,11 @@ TARGETS = {
         dir=".", name="Free Dumb Games", short_name="Free Dumb Games",
         description="Bayou-built free games. Play in your browser or install the whole arcade.",
         orientation="portrait", theme="#04120c", background="#04120c",
-        # version=3: Dec 28, 2026 King of the Hill added as 17th card —
-        # force installed hub PWAs to drop the v2 cache. Baked into the
+        # version=4: Dec 28, 2026 FlickyBall added as 18th card —
+        # force installed hub PWAs to drop the v3 cache. Baked into the
         # target (not just --version) so the GitHub workflow, which runs
         # slugs with no --version, keeps the bump.
-        cache="fdg-hub", version=3,
+        cache="fdg-hub", version=4,
         precache=["index.html", "assets/hub-bg.jpg", "manifest.webmanifest",
                   "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
         icon_from="bg.jpg", hub=True,
@@ -188,6 +188,14 @@ TARGETS = {
         cache="fdg-king-of-the-hill", initials="KH", lines=["KING OF", "THE HILL"],
         colors=("#101a3a", "#050914", "#f0a832", "#7ea6ff"),
     ),
+    # Added Dec 28, 2026 — FlickyBall v1.1, 18th hub card.
+    "flicky-ball": dict(
+        dir="flicky-ball", name="FlickyBall", short_name="FlickyBall",
+        description="Football x pinball, no flippers, just your boot. Swipe to lob, tap to juggle, kick from anywhere.",
+        orientation="portrait", theme="#050a08", background="#050a08",
+        cache="fdg-flicky-ball", initials="FB", lines=["FLICKY", "BALL"],
+        colors=("#0a2412", "#020805", "#b6ff2e", "#00e5ff"),
+    ),
     "swamp-dawg-3d-standalone": dict(
         dir=SWAMP_DAWG_SITE, name="Swamp Dawg 3D", short_name="Swamp Dawg 3D",
         description="3D base defense: build by day on the bayou, defend by night. Hold the camp.",
@@ -204,7 +212,7 @@ ALL_EXCLUDES = {"hacky-sack-3d"}  # see module docstring
 # So games added after the workflow was written ride along with a listed
 # slug: running "hub" also generates these targets' icons/manifest/sw.
 ALSO_RUN = {"hub": ["swamp-dawg-survival", "gyro-labyrinth", "pyramid-chess",
-                    "sacred-deck", "soulbound-3d", "king-of-the-hill"]}
+                    "sacred-deck", "soulbound-3d", "king-of-the-hill", "flicky-ball"]}
 
 
 def decode_b64_assets():
