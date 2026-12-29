@@ -48,11 +48,11 @@ TARGETS = {
         dir=".", name="Free Dumb Games", short_name="Free Dumb Games",
         description="Bayou-built free games. Play in your browser or install the whole arcade.",
         orientation="portrait", theme="#04120c", background="#04120c",
-        # version=4: Dec 28, 2026 FlickyBall added as 18th card —
+        # version=5: Dec 28, 2026 Gyro Labyrinth v2.1 swap (daily/marbles/stars) —
         # force installed hub PWAs to drop the v3 cache. Baked into the
         # target (not just --version) so the GitHub workflow, which runs
         # slugs with no --version, keeps the bump.
-        cache="fdg-hub", version=4,
+        cache="fdg-hub", version=5,
         precache=["index.html", "assets/hub-bg.jpg", "manifest.webmanifest",
                   "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
         icon_from="bg.jpg", hub=True,
@@ -154,9 +154,9 @@ TARGETS = {
     # Added Dec 26, 2026 — batch two (v1.1 fix passes), hub redesign launch.
     "gyro-labyrinth": dict(
         dir="gyro-labyrinth", name="Gyro Labyrinth 3D", short_name="Gyro Labyrinth",
-        description="Tilt/gyro marble labyrinth across 28 levels. The Hunter is on your tail.",
+        description="Tilt/gyro marble labyrinth: 28 levels, daily maze, marble shop, stars. The Hunter is on your tail.",
         orientation="portrait", theme="#04140a", background="#04140a",
-        cache="fdg-gyro-labyrinth", initials="GL", lines=["GYRO", "LABYRINTH"],
+        cache="fdg-gyro-labyrinth", version=2, initials="GL", lines=["GYRO", "LABYRINTH"],
         colors=("#0a2e14", "#020a04", "#76ff03", "#00e5ff"),
     ),
     "pyramid-chess": dict(
