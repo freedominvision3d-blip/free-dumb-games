@@ -1,7 +1,7 @@
 {
   "name": "Gyro Labyrinth 3D",
   "short_name": "Gyro Labyrinth",
-  "description": "Tilt/gyro marble labyrinth across 28 levels. The Hunter is on your tail.",
+  "description": "Tilt/gyro marble labyrinth: 28 levels, daily maze, marble shop, stars. The Hunter is on your tail.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
