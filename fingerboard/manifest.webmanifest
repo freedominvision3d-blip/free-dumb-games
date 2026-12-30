@@ -1,13 +1,13 @@
 {
-  "name": "Fingerboard Hybrid",
+  "name": "Fingerboard Sim",
   "short_name": "Fingerboard",
-  "description": "Real finger skating \u2014 quarter pipe, vert, combos, paint shop. Turn your phone sideways.",
+  "description": "Merged two-finger fingerboard: vert quarter pipe, goals, replay, daily lines, lessons, paint shop. Turn your phone sideways.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
   "orientation": "landscape",
-  "theme_color": "#141210",
-  "background_color": "#141210",
+  "theme_color": "#1b1d22",
+  "background_color": "#1b1d22",
   "icons": [
     {
       "src": "icon-192.png",

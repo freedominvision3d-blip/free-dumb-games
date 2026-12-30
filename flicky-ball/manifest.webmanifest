@@ -1,7 +1,7 @@
 {
   "name": "FlickyBall",
   "short_name": "FlickyBall",
-  "description": "Football x pinball, no flippers, just your boot. Swipe to lob, tap to juggle, kick from anywhere.",
+  "description": "Football x pinball, no flippers, just your boot. Only the kick zone is yours \u2014 clutch saves, spring pads, pit cannons.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
