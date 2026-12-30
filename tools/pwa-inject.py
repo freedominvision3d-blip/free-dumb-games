@@ -48,11 +48,12 @@ TARGETS = {
         dir=".", name="Free Dumb Games", short_name="Free Dumb Games",
         description="Bayou-built free games. Play in your browser or install the whole arcade.",
         orientation="portrait", theme="#04120c", background="#04120c",
+        # version=6: Dec 29, 2026 Fingerboard Treadmill 3.1 swap staged —
         # version=5: Dec 28, 2026 Gyro Labyrinth v2.1 swap (daily/marbles/stars) —
         # force installed hub PWAs to drop the v3 cache. Baked into the
         # target (not just --version) so the GitHub workflow, which runs
         # slugs with no --version, keeps the bump.
-        cache="fdg-hub", version=5,
+        cache="fdg-hub", version=9,
         precache=["index.html", "assets/hub-bg.jpg", "manifest.webmanifest",
                   "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
         icon_from="bg.jpg", hub=True,
@@ -92,11 +93,13 @@ TARGETS = {
         cache="fdg-slang-dat-thang", initials="SDT", lines=["SLANG", "DAT THANG"],
         colors=("#123524", "#050d08", "#ffb300", "#39ff88"),
     ),
+    # Dec 29, 2026: Treadmill 3.1 swap staged over v4 Hybrid (Joshua go pending);
+    # version=2 forces installed PWAs to drop the v4 cache.
     "fingerboard": dict(
-        dir="fingerboard", name="Fingerboard Hybrid", short_name="Fingerboard",
-        description="Real finger skating — quarter pipe, vert, combos, paint shop. Turn your phone sideways.",
-        orientation="landscape", theme="#141210", background="#141210",
-        cache="fdg-fingerboard", initials="FB", lines=["FINGER", "BOARD"],
+        dir="fingerboard", name="Fingerboard Sim", short_name="Fingerboard",
+        description="Merged two-finger fingerboard: vert quarter pipe, goals, replay, daily lines, lessons, paint shop. Turn your phone sideways.",
+        orientation="landscape", theme="#1b1d22", background="#1b1d22",
+        cache="fdg-fingerboard", version=3, initials="FB", lines=["FINGER", "BOARD"],
         colors=("#2a1a08", "#0d0a06", "#ffb020", "#ff5a2a"),
     ),
     # Dec 28, 2026: swapped to v3.5.2 (movement/sprite fixes, Operator B
@@ -140,6 +143,7 @@ TARGETS = {
         colors=("#1a0f2e", "#07040f", "#f093fb", "#4facfe"),
     ),
     # Added Dec 22, 2026 — Joshua's canvas-engine v2, replaces pulled cards.
+    # Dec 29, 2026: v2.1 era/time-loop swap staged; version=3 forces
     # Dec 27, 2026: swapped to the 3D rebuild (v2.0); version=2 forces
     # installed PWAs to drop the old 2D cache. Baked in so the GitHub
     # workflow (no --version) keeps the bump.
@@ -148,7 +152,7 @@ TARGETS = {
         short_name="Swamp Dawg",
         description="Now in 3D: 43 levels from Cameron to New Orleans. Aliens, zombies, gris-gris — survive the bayou.",
         orientation="portrait", theme="#04120c", background="#04120c",
-        cache="fdg-swamp-dawg-survival", version=2, initials="SD", lines=["SWAMP DAWG", "SURVIVAL"],
+        cache="fdg-swamp-dawg-survival", version=3, initials="SD", lines=["SWAMP DAWG", "SURVIVAL"],
         colors=("#0c2a16", "#030a05", "#ffb300", "#39ff88"),
     ),
     # Added Dec 26, 2026 — batch two (v1.1 fix passes), hub redesign launch.
@@ -189,11 +193,13 @@ TARGETS = {
         colors=("#101a3a", "#050914", "#f0a832", "#7ea6ff"),
     ),
     # Added Dec 28, 2026 — FlickyBall v1.1, 18th hub card.
+    # Dec 29, 2026: v2.1 kick-zone swap staged; version=2 forces installed
+    # PWAs to drop the v1.1 cache.
     "flicky-ball": dict(
         dir="flicky-ball", name="FlickyBall", short_name="FlickyBall",
-        description="Football x pinball, no flippers, just your boot. Swipe to lob, tap to juggle, kick from anywhere.",
+        description="Football x pinball, no flippers, just your boot. Only the kick zone is yours — clutch saves, spring pads, pit cannons.",
         orientation="portrait", theme="#050a08", background="#050a08",
-        cache="fdg-flicky-ball", initials="FB", lines=["FLICKY", "BALL"],
+        cache="fdg-flicky-ball", version=2, initials="FB", lines=["FLICKY", "BALL"],
         colors=("#0a2412", "#020805", "#b6ff2e", "#00e5ff"),
     ),
     "swamp-dawg-3d-standalone": dict(
@@ -211,7 +217,7 @@ ALL_EXCLUDES = {"hacky-sack-3d"}  # see module docstring
 # files (no Workflows permission — it was committed via Joshua's Chrome).
 # So games added after the workflow was written ride along with a listed
 # slug: running "hub" also generates these targets' icons/manifest/sw.
-ALSO_RUN = {"hub": ["swamp-dawg-survival", "gyro-labyrinth", "pyramid-chess",
+ALSO_RUN = {"hub": ["fingerboard", "swamp-dawg-survival", "gyro-labyrinth", "pyramid-chess",
                     "sacred-deck", "soulbound-3d", "king-of-the-hill", "flicky-ball"]}
 
 
