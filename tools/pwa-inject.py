@@ -53,7 +53,7 @@ TARGETS = {
         # force installed hub PWAs to drop the v3 cache. Baked into the
         # target (not just --version) so the GitHub workflow, which runs
         # slugs with no --version, keeps the bump.
-        cache="fdg-hub", version=9,
+        cache="fdg-hub", version=10,
         precache=["index.html", "assets/hub-bg.jpg", "manifest.webmanifest",
                   "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
         icon_from="bg.jpg", hub=True,
@@ -202,6 +202,14 @@ TARGETS = {
         cache="fdg-flicky-ball", version=2, initials="FB", lines=["FLICKY", "BALL"],
         colors=("#0a2412", "#020805", "#b6ff2e", "#00e5ff"),
     ),
+    # Added Jan 1, 2027 — Hacky Sack Hero VR (WebXR, standing), 19th hub card.
+    "hacky-sack-vr": dict(
+        dir="hacky-sack-vr", name="Hacky Sack Hero VR", short_name="Hacky VR",
+        description="Standing WebXR hacky sack on a bayou dock: controllers are your boots, squeeze is your knee, head it, stall it. Five modes incl. Sack Pinball VR.",
+        orientation="portrait", theme="#04120c", background="#04120c",
+        cache="fdg-hacky-sack-vr", initials="VR", lines=["HACKY SACK", "HERO VR"],
+        colors=("#0a2412", "#020805", "#39ff88", "#ff2bd6"),
+    ),
     "swamp-dawg-3d-standalone": dict(
         dir=SWAMP_DAWG_SITE, name="Swamp Dawg 3D", short_name="Swamp Dawg 3D",
         description="3D base defense: build by day on the bayou, defend by night. Hold the camp.",
@@ -218,7 +226,7 @@ ALL_EXCLUDES = {"hacky-sack-3d"}  # see module docstring
 # So games added after the workflow was written ride along with a listed
 # slug: running "hub" also generates these targets' icons/manifest/sw.
 ALSO_RUN = {"hub": ["fingerboard", "swamp-dawg-survival", "gyro-labyrinth", "pyramid-chess",
-                    "sacred-deck", "soulbound-3d", "king-of-the-hill", "flicky-ball"]}
+                    "sacred-deck", "soulbound-3d", "king-of-the-hill", "flicky-ball", "hacky-sack-vr"]}
 
 
 def decode_b64_assets():
