@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#04120c">
-<title>Hacky Sack Hero VR — 13 Modes + FlickyBall</title>
+<title>Hacky Sack Hero 3D VR — Ultimate Edition</title>
 <style>
 :root{--bg:#04120c;--gold:#ffd23f;--teal:#2affd8;--ink:#eafff2}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
@@ -36,20 +36,11 @@ button:disabled{opacity:.45;cursor:default}
 #help{text-align:center;font-size:13px;color:#a8d8bc;font-weight:600}
 @media(max-height:500px){#help{display:none}}
 </style>
-<!-- FDG-PWA:HEAD:START -->
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#04120c">
-<link rel="apple-touch-icon" href="icon-192.png">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Hacky VR">
-<!-- FDG-PWA:HEAD:END -->
 </head>
 <body>
-<div id="boot"><h1>HACKY SACK HERO <span style="color:#2affd8">VR</span></h1><p>Loading the bayou…</p></div>
+<div id="boot"><h1>HACKY SACK HERO 3D <span style="color:#2affd8">VR ULTIMATE EDITION</span></h1><p>Keep it alive. Chase combos. Thread the hoops.</p></div>
 <div id="topbar">
-  <div id="title">HACKY SACK HERO <span>VR</span></div>
+  <div id="title">HACKY SACK HERO 3D <span>VR ULTIMATE EDITION</span></div>
   <div id="domHud">Pick a mode</div>
 </div>
 <div id="ui">
@@ -59,10 +50,9 @@ button:disabled{opacity:.45;cursor:default}
   <div class="row">
     <button class="small" id="menuBtn">Menu (M)</button>
     <button class="small" id="vigBtn">Vignette</button>
-    <button class="small" id="slowBtn">Practice slow-mo</button>
   </div>
   <div id="help">VR FOOT-FIRST: look down, hands behind back · strap controllers at ankles for true feet, or gaze+weight-shift kicks · menu: gaze-dwell or trigger ·
-  Pinball: triggers flip, squeeze nudges, kick sack mid-play · FlickyBall: kick only in glowing zone, Space = kick · Preview: mouse/touch = boot, Space = kick, ←/→ flippers, 1–9/F/P modes</div>
+  Same Hacky Sack Hero 3D: 9 Classic + Sky Climb/Side Dash/Trail Walk/Sack Pinball · Preview: mouse/touch = boot, Space = kick, ←/→ flippers, 1–9/P modes</div>
 </div>
 <script>
 /**
@@ -75,7 +65,7 @@ button:disabled{opacity:.45;cursor:default}
 
 </script>
 <script>
-// ===== Hacky Sack Hero VR — standing roomscale WebXR =====
+// ===== Hacky Sack Hero 3D VR — ULTIMATE EDITION (same v8 game, standing foot-first VR) =====
 // Controllers = boots (feet). Squeeze = knee pad. Head = header.
 // Fallback: mouse/touch virtual boot. No external requests.
 const $=id=>document.getElementById(id);
@@ -125,7 +115,7 @@ function applyEnv(){
 
 // ---------- save ----------
 const SAVE_KEY='hsvr.v1';
-let save={best:{},vignette:true,sound:true,slowmo:false,coins:0,xp:0,skin:'classic',object:'sack',env:'park',owned:{},flickyDiff:1,footMode:'auto',cal:{headY:1.65,footZ:-0.62,stance:0.24}};
+let save={best:{},vignette:true,sound:true,slowmo:false,coins:0,xp:0,skin:'classic',object:'sack',env:'park',owned:{},footMode:'auto',cal:{headY:1.65,footZ:-0.62,stance:0.24}};
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));if(s)save={...save,...s};}catch(e){}
 function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
 
@@ -182,15 +172,14 @@ function startAmbience(){
 
 // ---------- renderer / scene ----------
 const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5)); // v8 cap
 renderer.setSize(innerWidth,innerHeight);
 renderer.xr.enabled=true;
 renderer.xr.setReferenceSpaceType('local-floor');
 renderer.xr.setFramebufferScaleFactor(1);
-renderer.shadowMap.enabled=false;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap; // v8
 if(THREE.SRGBColorSpace!==undefined)renderer.outputColorSpace=THREE.SRGBColorSpace;else renderer.outputEncoding=THREE.sRGBEncoding;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.02;
+renderer.toneMapping=THREE.NoToneMapping; // v8: sRGB only, no filmic shift
 document.body.appendChild(renderer.domElement);
 
 const scene=new THREE.Scene();
@@ -201,10 +190,11 @@ const rig=new THREE.Group();scene.add(rig);rig.add(camera);
 camera.position.set(0,1.65,0.6); // fallback eye; XR overrides via rig
 
 hemiLight=new THREE.HemisphereLight(0xbfa8ff,0x1d4a3a,0.75);scene.add(hemiLight);
-scene.add(new THREE.AmbientLight(0xffffff,0.05));
-const moon=new THREE.DirectionalLight(0xfff0d8,0.95);moon.position.set(-6,10,-8);scene.add(moon);
-const lanternL=new THREE.PointLight(0xff9a2a,0.45,9,1.6);lanternL.position.set(-1.9,1.7,-1.6);scene.add(lanternL);
-const lanternR=new THREE.PointLight(0xff7a1a,0.4,9,1.6);lanternR.position.set(1.9,1.5,-1.4);scene.add(lanternR);
+scene.add(new THREE.AmbientLight(0xffffff,0.12)); // v8
+const moon=new THREE.DirectionalLight(0xfff0d8,0.95);moon.position.set(4.5,7,7); // v8 sun
+moon.castShadow=true;moon.shadow.mapSize.set(512,512);
+moon.shadow.camera.left=-6;moon.shadow.camera.right=6;moon.shadow.camera.top=7;moon.shadow.camera.bottom=-5;
+moon.shadow.camera.far=30;scene.add(moon);scene.add(moon.target);
 
 function mat(c,r=0.9,m=0){return new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});}
 function box(w,h,d,c,x=0,y=0,z=0,r=0.9){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c,r));o.position.set(x,y,z);return o;}
@@ -227,7 +217,7 @@ const arena=new THREE.Group();scene.add(arena);
   gtex.repeat.set(9,9);if('colorSpace' in gtex)gtex.colorSpace=THREE.SRGBColorSpace;
   groundMesh=new THREE.Mesh(new THREE.CircleGeometry(30,44),
     new THREE.MeshLambertMaterial({map:gtex}));
-  groundMesh.rotation.x=-Math.PI/2;groundMesh.position.y=-0.02;
+  groundMesh.rotation.x=-Math.PI/2;groundMesh.position.y=-0.02;groundMesh.receiveShadow=true;
   groundMesh.userData.cv=gcv;arena.add(groundMesh);
   const ring=new THREE.Mesh(new THREE.TorusGeometry(2.35,0.03,8,64),
     new THREE.MeshBasicMaterial({color:0x58f0b8,transparent:true,opacity:0.75}));
@@ -361,7 +351,7 @@ const sack=new THREE.Group();
   const tex=new THREE.CanvasTexture(cv);if('colorSpace' in tex)tex.colorSpace=THREE.SRGBColorSpace;else tex.encoding=THREE.sRGBEncoding;
   const ball=new THREE.Mesh(new THREE.SphereGeometry(SACK_R*1.28,26,20),
     new THREE.MeshLambertMaterial({map:tex}));
-  ball.scale.y=0.88;sack.add(ball);sack.userData.ball=ball;
+  ball.scale.y=0.88;ball.castShadow=true;sack.add(ball);sack.userData.ball=ball;
   const seam=new THREE.Mesh(new THREE.TorusGeometry(SACK_R*1.26,0.004,6,40),
     new THREE.MeshBasicMaterial({color:0x1a1030,transparent:true,opacity:0.35}));
   seam.rotation.x=Math.PI/2;sack.add(seam);
@@ -373,7 +363,6 @@ const sack=new THREE.Group();
   const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(gcv),
     color:0xf093fb,transparent:true,opacity:0.48,blending:THREE.AdditiveBlending,depthWrite:false}));
   glow.scale.setScalar(SACK_R*5.6);glow.position.z=-0.03;sack.add(glow);sack.userData.glow=glow;
-  const pl=new THREE.PointLight(0xffd23f,0.45,1.6,2);sack.add(pl);
 }
 scene.add(sack);
 function redrawSackSkin(){const cv=sack.userData.skinCanvas,g=sack.userData.skinCtx;if(!g)return;
@@ -390,16 +379,6 @@ function redrawSackSkin(){const cv=sack.userData.skinCanvas,g=sack.userData.skin
  if(sack.userData.glow)sack.userData.glow.material.color.set(cols[0]);
  const o=OBJECTS[save.object]||OBJECTS.sack;
  sack.userData.ball.scale.set(o.scale,o.scale*0.88,o.scale);}
-function drawSoccerBall(){const g=sack.userData.skinCtx;if(!g)return;
- g.fillStyle='#f6f4fa';g.fillRect(0,0,512,256);g.fillStyle='#160e28';
- for(let i=0;i<14;i++){const x=(i%7)*76+38,y=i<7?62:186;
-  g.beginPath();for(let k=0;k<5;k++){const a=k/5*Math.PI*2-Math.PI/2;
-   const px=x+Math.cos(a)*30,py=y+Math.sin(a)*30;k?g.lineTo(px,py):g.moveTo(px,py);}
-  g.closePath();g.fill();}
- g.strokeStyle='#605482';g.lineWidth=3;
- for(let i=0;i<7;i++){g.beginPath();g.moveTo(i*76+38,62);g.lineTo(i*76+76,186);g.stroke();}
- sack.userData.ball.material.map.needsUpdate=true;
- if(sack.userData.glow)sack.userData.glow.material.color.set(0xff3df0);}
 // v8 additive trail ribbon (18 points)
 const trailPts=[];const trailGeo=new THREE.BufferGeometry();
 trailGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(18*3),3));
@@ -414,7 +393,7 @@ function stepTrail(){
  trailGeo.attributes.position.needsUpdate=true;
  trail.visible=sack.visible&&sackVel.length()>0.7;
 }
-// landing shadow blob + target ring (practice / readability)
+// landing shadow blob + target ring (readability)
 const blob=new THREE.Mesh(new THREE.CircleGeometry(0.16,24),
   new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.45}));
 blob.rotation.x=-Math.PI/2;blob.position.y=0.012;scene.add(blob);
@@ -673,40 +652,36 @@ function showBanner(text,sub='',color='#ffd23f',ms=1400){
 function roundRect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);
   g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
 
-// ---- Mode catalog: Hacky Sack Hero v8 (13) + VR training + FlickyBall v2.1 ----
+// ---- Mode catalog: Hacky Sack Hero 3D v8 ONLY — 9 classic + 3 minigames + Sack Pinball = 13 ----
 // g/hit/tap are the exact v8 numbers, scaled into VR metres in stepSack/tryHit.
 const MODES=[
- {id:'beginner',name:'BEGINNER',group:'hero',desc:'Heavy sack, huge hit zone',g:800,hit:150,tap:190,color:'#43e97b'},
- {id:'normal',name:'NORMAL',group:'hero',desc:'The classic juggle',g:950,hit:130,tap:185,color:'#4facfe'},
- {id:'expert',name:'EXPERT',group:'hero',desc:'Lighter, tighter, quicker',g:1100,hit:108,tap:180,color:'#fa709a'},
- {id:'master',name:'MASTER',group:'hero',desc:'Precision matters',g:1250,hit:90,tap:175,color:'#f5576c'},
- {id:'impossible',name:'IMPOSSIBLE',group:'hero',desc:'Tiny zone. Good luck',g:1400,hit:76,tap:170,color:'#a06bff'},
- {id:'antigravity',name:'ANTI-GRAVITY',group:'hero',desc:'Moon-low float',g:380,hit:120,tap:260,color:'#00f2fe'},
- {id:'speeddemon',name:'SPEED DEMON',group:'hero',desc:'Heavy gravity, fast rhythm',g:1650,hit:100,tap:170,color:'#fee140'},
- {id:'chaos',name:'CHAOS',group:'hero',desc:'Wind gusts, wobbly hits',g:1000,hit:112,tap:185,wind:260,jitter:.12,color:'#f093fb'},
- {id:'hoopmode',name:'HOOP MODE',group:'hero',desc:'Thread floating hoops',g:850,hit:125,tap:200,hoops:true,color:'#43e97b'},
+ {id:'beginner',name:'BEGINNER',group:'classic',desc:'Heavy sack, huge hit zone, relaxed pace.',g:800,hit:150,tap:190,color:'#43e97b'},
+ {id:'normal',name:'NORMAL',group:'classic',desc:'Balanced feel. The classic juggle.',g:950,hit:130,tap:185,color:'#4facfe'},
+ {id:'expert',name:'EXPERT',group:'classic',desc:'Lighter sack, tighter zone, quicker drops.',g:1100,hit:108,tap:180,color:'#fa709a'},
+ {id:'master',name:'MASTER',group:'classic',desc:'Very light and lively. Precision matters.',g:1250,hit:90,tap:175,color:'#f5576c'},
+ {id:'impossible',name:'IMPOSSIBLE',group:'classic',desc:'Ultra-light, tiny hit zone. Good luck.',g:1400,hit:76,tap:170,color:'#a06bff'},
+ {id:'antigravity',name:'ANTI-GRAVITY',group:'classic',desc:'Moon-low gravity. Everything floats.',g:380,hit:120,tap:260,color:'#00f2fe'},
+ {id:'speeddemon',name:'SPEED DEMON',group:'classic',desc:'Heavy gravity, fast rhythm.',g:1650,hit:100,tap:170,color:'#fee140'},
+ {id:'chaos',name:'CHAOS',group:'classic',desc:'Wind gusts and wobbly hits.',g:1000,hit:112,tap:185,wind:260,jitter:.12,color:'#f093fb'},
+ {id:'hoopmode',name:'HOOP MODE',group:'classic',desc:'Thread the sack through floating hoops!',g:850,hit:125,tap:200,hoops:true,color:'#43e97b'},
  {id:'climb',name:'SKY CLIMB',group:'mini',desc:'Treetops to Orbit',g:900,hit:140,tap:200,kind:'climb',color:'#4facfe'},
  {id:'dash',name:'SIDE DASH',group:'mini',desc:'Sprint the gates',g:900,hit:140,tap:195,kind:'dash',color:'#fa709a'},
  {id:'walk',name:'TRAIL WALK',group:'mini',desc:'Through every line',g:850,hit:140,tap:190,kind:'walk',color:'#43e97b'},
  {id:'pinball',name:'SACK PINBALL',group:'mini',desc:'Plunger, flippers, H-A-C-K',g:640,hit:135,tap:275,kind:'pinball',color:'#f093fb'},
- {id:'freestyle',name:'FREESTYLE',group:'mini',desc:'VR endless, 3 drops',g:900,hit:135,tap:190,color:'#2affd8'},
- {id:'ladder',name:'TRICK LADDER',group:'mini',desc:'Hit the called surface',g:900,hit:135,tap:190,color:'#ffb020'},
- {id:'timed',name:'TIMED COMBO',group:'mini',desc:'60s, drop = -5s',g:950,hit:130,tap:190,color:'#ff5b4a'},
- {id:'practice',name:'PRACTICE',group:'mini',desc:'Slow-mo, no fail',g:800,hit:150,tap:190,color:'#a8d8bc'},
- {id:'flicky',name:'FLICKYBALL',group:'flicky',desc:'Kick zone · clutch saves',g:950,hit:130,tap:200,kind:'flicky',color:'#b6ff2e'},
 ];
 const modeById=id=>MODES.find(m=>m.id===id)||MODES[1];
-const FLICKY_DIFFS=[
- {name:'ROOKIE',boot:1.5,pits:-1,save:14,power:.85,score:.8,keeper:.7,spd:.82,drop:-26},
- {name:'PRO',boot:.85,pits:0,save:9,power:1,score:1,keeper:1,spd:1,drop:-15},
- {name:'LEGEND',boot:.6,pits:2,save:5,power:1.15,score:1.5,keeper:1.3,spd:1.12,drop:-6}];
-let menuPage='hero',menuItems=[];
+// v8 progression exact: XP steps + mode unlock levels (pinball = 13th mode)
+const XP_STEPS=[0,100,250,450,700,1000,1400,1900,2500,3200];
+function xpForLevel(l){if(l<=1)return 0;if(l<=XP_STEPS.length)return XP_STEPS[l-1];return XP_STEPS[XP_STEPS.length-1]+(l-XP_STEPS.length)*800;}
+function levelForXp(xp){let l=1;while(xp>=xpForLevel(l+1))l++;return l;}
+const MODE_UNLOCK={beginner:1,normal:1,expert:2,hoopmode:2,antigravity:3,climb:3,master:4,chaos:4,speeddemon:5,dash:5,impossible:6,walk:7,pinball:1};
+let menuPage='classic',menuItems=[];
 function menuBtn(g,x,y,w,h,label,sub,color,action,big){
  g.fillStyle='rgba(102,126,234,0.30)';roundRect(g,x,y,w,h,22);g.fill();
  g.strokeStyle=color;g.lineWidth=4;roundRect(g,x,y,w,h,22);g.stroke();
  g.textAlign='center';g.fillStyle='#ffffff';
  g.font='900 '+(big?54:(label.length>11?31:38))+'px system-ui,sans-serif';g.fillText(label,x+w/2,y+(big?66:48));
- if(sub){g.fillStyle='#a8d8bc';g.font='600 '+(sub.length>26?18:sub.length>20?22:26)+'px system-ui,sans-serif';g.fillText(sub,x+w/2,y+h-20);}
+ if(sub){g.fillStyle='#a8d8bc';g.font='600 '+(sub.length>30?15:sub.length>22?18:22)+'px system-ui,sans-serif';g.fillText(sub,x+w/2,y+h-20);}
  menuItems.push({x,y,w,h,action,label});
 }
 function drawMenu(){
@@ -715,40 +690,29 @@ function drawMenu(){
  g.strokeStyle='#f093fb';g.lineWidth=7;roundRect(g,8,8,1008,920,44);g.stroke();
  g.textAlign='center';g.font='900 72px system-ui,sans-serif';const tg=g.createLinearGradient(180,0,844,0);
  tg.addColorStop(0,'#8fa3ff');tg.addColorStop(0.6,'#f093fb');tg.addColorStop(1,'#f5576c');
- g.fillStyle=tg;g.fillText('HACKY SACK HERO VR',512,92);
+ g.fillStyle=tg;g.fillText('HACKY SACK HERO',512,92);
  g.fillStyle='#2affd8';g.font='700 30px system-ui,sans-serif';
- g.font='700 27px system-ui,sans-serif';g.fillText('13 Hero modes · FlickyBall · FOOT-FIRST standing play',512,138);
+ g.font='700 27px system-ui,sans-serif';g.fillText('VR ULTIMATE EDITION · Keep it alive. Chase combos. Thread the hoops.',512,138);
  g.fillStyle='#ffe9b0';g.font='800 30px system-ui,sans-serif';
- g.fillText('COINS '+save.coins+'   ·   XP '+save.xp+'   ·   '+(SKINS[save.skin]?.name||'')+' '+(OBJECTS[save.object]?.name||''),512,178);
- const tabs=[['hero','HERO 13'],['mini','MINI + VR'],['flicky','FLICKYBALL'],['foot','FOOT MODE'],['style','STYLE']];
+ g.fillText('LV '+levelForXp(save.xp)+'   ·   COINS '+save.coins+'   ·   XP '+save.xp+'   ·   '+(SKINS[save.skin]?.name||'')+' '+(OBJECTS[save.object]?.name||''),512,178);
+ const tabs=[['classic','CLASSIC'],['mini','MINIGAMES'],['foot','FOOT MODE'],['style','STYLE'],['world','WORLD']];
  tabs.forEach(([id,label],i)=>{
   const x=40+i*192;g.fillStyle=menuPage===id?'#ffb020':'rgba(40,30,8,0.95)';
   roundRect(g,x,198,182,58,18);g.fill();
   g.fillStyle=menuPage===id?'#1c1200':'#ffe9b0';g.font='900 32px system-ui,sans-serif';
   g.font='900 27px system-ui,sans-serif';g.fillText(label,x+91,238);menuItems.push({x,y:198,w:182,h:58,label,action:()=>{menuPage=id;drawMenu();}});
  });
- if(menuPage==='hero'||menuPage==='mini'){
+ if(menuPage==='classic'||menuPage==='mini'){
   const list=MODES.filter(m=>m.group===menuPage);
   list.forEach((m,i)=>{
    const col=i%3,row=(i/3)|0,x=56+col*312,y=282+row*150;
-   const best=save.best[m.id];
-   menuBtn(g,x,y,296,132,m.name,(best?'BEST '+best+' · ':'')+m.desc,m.color,()=>startMode(m.id));
+   const best=save.best[m.id],locked=levelForXp(save.xp)<(MODE_UNLOCK[m.id]||1);
+   menuBtn(g,x,y,296,132,m.name,locked?'🔒 LV '+(MODE_UNLOCK[m.id])+' to unlock':(best?'BEST '+best+' · ':'')+m.desc,locked?'#666a80':m.color,
+    locked?()=>showBanner('LOCKED','Reach LV '+(MODE_UNLOCK[m.id])+' — earn XP in any mode','#ffb020',1400):()=>startMode(m.id));
   });
   g.fillStyle='#a8d8bc';g.font='600 28px system-ui,sans-serif';
-  g.fillText(menuPage==='hero'?'Exact v8 gravity / hit-zone / pop per mode. 3 drops ends a classic run.':
-   'Sky Climb · Side Dash · Trail Walk · Sack Pinball + VR training modes.',512,782);
- }else if(menuPage==='flicky'){
-  const d=FLICKY_DIFFS[save.flickyDiff];
-  menuBtn(g,156,292,712,150,'PLAY FLICKYBALL','Stage run · best '+(save.best.flicky||0),'#b6ff2e',()=>startMode('flicky'),true);
-  FLICKY_DIFFS.forEach((dd,i)=>{
-   menuBtn(g,56+i*312,478,296,118,dd.name,'save '+dd.save+'s · keeper x'+dd.keeper,
-    save.flickyDiff===i?'#ffd23f':'#2affd8',()=>{save.flickyDiff=i;persist();drawMenu();});
-  });
-  g.fillStyle='#eafff2';g.font='700 32px system-ui,sans-serif';
-  g.fillText('Only the glowing KICK ZONE is yours.',512,662);
-  g.fillStyle='#a8d8bc';g.font='600 29px system-ui,sans-serif';
-  g.fillText('Swing a boot through the ball to blast it up-table.',512,706);
-  g.fillText('Beat the keeper, thread hoops, socket gems, clutch-save the lip!',512,746);
+  g.fillText(menuPage==='classic'?'CLASSIC MODES — exact v8 gravity / hit-zone / pop. 3 drops ends a run.':
+   'MINIGAMES — Sky Climb · Side Dash · Trail Walk · Sack Pinball.',512,782);
  }else if(menuPage==='foot'){
   const opts=[['auto','AUTO','ankle>blob>gaze'],
    ['ankle','ANKLE','controllers at ankles'],
@@ -766,6 +730,15 @@ function drawMenu(){
   g.fillText('Real-life play: focus down at your feet. Hands out of play.',512,756);
   g.fillStyle='#a8d8bc';g.font='600 27px system-ui,sans-serif';
   g.fillText('Quest cannot track feet — ankle controllers are the true-foot loophole.',512,794);
+ }else if(menuPage==='world'){
+  g.textAlign='left';g.fillStyle='#ffd23f';g.font='900 34px system-ui,sans-serif';g.fillText('WORLD',56,300);
+  Object.entries(ENVS).forEach(([id,e],i)=>{
+   const x=56+(i%3)*312,y=318+((i/3)|0)*104;
+   menuBtn(g,x,y,296,88,e.name,save.env===id?'EQUIPPED':'tap to equip',
+    save.env===id?'#ffd23f':'#2affd8',()=>{save.env=id;persist();applyEnv();drawMenu();});
+  });
+  g.fillStyle='#a8d8bc';g.font='600 28px system-ui,sans-serif';g.textAlign='center';
+  g.fillText('The 8 v8 worlds, transformed for standing VR.',512,756);
  }else{ // style: skins / objects / envs / toggles, coin prices from v8
   g.textAlign='left';g.fillStyle='#ffd23f';g.font='900 34px system-ui,sans-serif';g.fillText('SACK SKIN',56,300);
   Object.entries(SKINS).forEach(([id,sk],i)=>{
@@ -813,14 +786,10 @@ function drawHUD(){
  g.fillText(String(G.score),512,124);
  g.fillStyle='#ffffff';g.font='800 40px system-ui,sans-serif';
  let line='';
- if(G.mode==='flicky')line=`STAGE ${G.stage} · LIVES ${G.lives} · GOALS ${G.goals} · SOCKETS ${G.gems}/${FL.sockets.length||2}`+(G.saveT>0?` · SAVE ${Math.ceil(G.saveT)}`:'');
- else if(G.mode==='pinball')line=`BALL ${G.ball}/3 · HACK ${'HACK'.split('').map((c,i)=>G.lanes[i]?c:'·').join(' ')} · kick it mid-play!`;
- else if(G.mode==='timed')line=`TIME ${Math.max(0,G.timeLeft).toFixed(0)}s · COMBO x${G.combo}`;
- else if(G.mode==='ladder')line=`NEXT: ${ladderCall()} · RUNG ${G.rung+1}/${LADDER.length}`;
+ if(G.mode==='pinball')line=`BALL ${G.ball}/3 · HACK ${'HACK'.split('').map((c,i)=>G.lanes[i]?c:'·').join(' ')} · kick it mid-play!`;
  else if(G.mode==='climb')line=`ALT ${G.alt.toFixed(0)}m · ${G.zone} · COMBO x${G.combo}`;
  else if(G.mode==='dash')line=`DIST ${G.dist.toFixed(0)}m · HEARTS ${G.lives} · COMBO x${G.combo}`;
  else if(G.mode==='walk')line=`LINES ${G.lines} · HEARTS ${G.lives} · COMBO x${G.combo}`;
- else if(G.mode==='practice')line=`PRACTICE · HITS ${G.hits} · BEST STREAK ${G.bestStreak}`;
  else line=`${modeById(G.mode).name} · COMBO x${G.combo} · DROPS ${G.drops}/3 · COINS +${G.coinsRun}`;
  g.fillText(line,512,196);
  g.fillStyle='#8fd8b8';g.font='700 27px system-ui,sans-serif';
@@ -959,695 +928,7 @@ function stepExtras(dt){
  }
 }
 
-// ---------- FlickyBall v2.1 DIRECT crossover ----------
-// Simulation in original logic units (u); render scale S metres/u, uniform.
-// Table 36 x 171u (L/W 4.75), kick zone z<8, tee (0,3.5), goal z=149.5.
-// Player stands on deck behind drain gap; ball returns via back-drag.
-const FL_S=0.20; // 7.2m wide x 34.2m long table in VR
-const flick=new THREE.Group();flick.visible=false;scene.add(flick);
-const FL={w:36,near:-11,far:160,kickZ:8,keeper:null,keeperX:0,keeperTX:0,keeperT:0,
- hoops:[],sockets:[],orbs:[],pads:[],pits:[],pops:[],posts:[],rubbers:[],spinners:[],
- gems:[],letters:[],ramps:[],saucer:null,boot:null,elements:new THREE.Group(),
- themes:[
-  {name:'NEON NIGHT',floor:['rgb(34,14,92)','rgb(70,20,128)'],fog:0x07031a,ring:'#ff3df0',ring2:'#4df3ff',chev:'#ffb02e'},
-  {name:'MATCH DAY',floor:['rgb(6,76,38)','rgb(12,118,60)'],fog:0x02120a,ring:'#ffffff',ring2:'#ffffff',chev:'#ffffff',pitch:true},
-  {name:'OCEAN CUP',floor:['rgb(8,38,96)','rgb(8,92,140)'],fog:0x021428,ring:'#4df3ff',ring2:'#ffffff',chev:'#4df3ff'},
-  {name:'GOLDEN HOUR',floor:['rgb(100,26,62)','rgb(160,54,42)'],fog:0x1a0510,ring:'#ffb02e',ring2:'#ff3df0',chev:'#ffb02e'}]};
-const ORB_COLS=[0xff3b6b,0x35c7ff,0xffd23f,0x3dff9a,0xb86bff];
-function flPos(x,h,z){return new THREE.Vector3(x*FL_S,(h)*FL_S,-(z-3.5)*FL_S);}
-function flMesh(mesh,x,h,z){mesh.position.copy(flPos(x,h,z));flick.add(mesh);return mesh;}
-function flBox(w,h,d,c,x,hh,z,emissive){
- const m=new THREE.Mesh(new THREE.BoxGeometry(w*FL_S,h*FL_S,d*FL_S),
-  emissive?new THREE.MeshBasicMaterial({color:c}):lam(c));
- return flMesh(m,x,hh,z);}
-function flCyl(rt,rb,h,c,x,hh,z,seg=18,emissive){
- const m=new THREE.Mesh(new THREE.CylinderGeometry(rt*FL_S,rb*FL_S,h*FL_S,seg),
-  emissive?new THREE.MeshBasicMaterial({color:c}):lam(c));
- return flMesh(m,x,hh,z);}
-function flSph(r,c,x,hh,z,emissive){
- const m=new THREE.Mesh(new THREE.SphereGeometry(r*FL_S,18,14),
-  emissive?new THREE.MeshBasicMaterial({color:c}):lam(c));
- return flMesh(m,x,hh,z);}
-let flFloorTex=null,flFloorCanvas=null,flDeck=null,flDeckLabel=null,flMinimap=null;
-{
- flick.position.set(0,0.52,0.55); // table surface waist-low in front of player
- // base slab + side glow rails + corner posts
- flBox(39,6,176,0x1b1034,0,-3.2,76);
- flBox(0.4,0.4,172,0x4df3ff,-19.6,-0.4,76,true);
- flBox(0.4,0.4,172,0x4df3ff,19.6,-0.4,76,true);
- for(const sx of[-1,1]){
-  flCyl(0.8,0.8,5,0xe0e6ff,sx*18,2.5,-8.2);
-  flSph(0.55,0x4df3ff,sx*18,5.2,-8.2,true);
-  // side walls z -8..142 + neon top strip
-  flBox(0.9,4.6,150,0x1b1034,sx*18.45,2.3,67);
-  flBox(0.35,0.25,150,0xff3df0,sx*18.45,4.72,67,true);
- }
- // far cap arc wall (24 seg)
- for(let i=0;i<24;i++){const a=i/23*Math.PI;
-  const x=Math.cos(a)*18.45,z=142+Math.sin(a)*18.45;
-  const seg=flBox(2.6,4.6,0.9,0x1b1034,x,2.3,z);seg.rotation.y=-a+Math.PI/2;
-  const strip=flBox(2.6,0.25,0.35,0xff3df0,x,4.72,z,true);strip.rotation.y=-a+Math.PI/2;}
- // floor: 3 panels + cap, canvas texture per theme
- flFloorCanvas=document.createElement('canvas');flFloorCanvas.width=512;flFloorCanvas.height=1024;
- flFloorTex=new THREE.CanvasTexture(flFloorCanvas);
- if('colorSpace' in flFloorTex)flFloorTex.colorSpace=THREE.SRGBColorSpace;
- const floorMat=new THREE.MeshLambertMaterial({map:flFloorTex,color:0xa99ac0,
-  emissive:0xffffff,emissiveMap:flFloorTex,emissiveIntensity:0.24});
- const floor=new THREE.Mesh(new THREE.PlaneGeometry(36*FL_S,171*FL_S),floorMat);
- floor.rotation.x=-Math.PI/2;floor.position.copy(flPos(0,0.02,74.5));flick.add(floor);
- // kick-zone glow overlay z -8..8
- FL.kickGlow=new THREE.Mesh(new THREE.PlaneGeometry(36*FL_S,16*FL_S),
-  new THREE.MeshBasicMaterial({color:0x4df3ff,transparent:true,opacity:0.14,side:THREE.DoubleSide}));
- FL.kickGlow.rotation.x=-Math.PI/2;FL.kickGlow.position.copy(flPos(0,0.09,0));flick.add(FL.kickGlow);
- // player deck behind drain gap (foot-pad states live here)
- flDeck=flBox(36,1.2,12,0x12082e,0,-0.62,-22);
- const dl=makePanel(36*FL_S,12*FL_S,1024,342);
- dl.mesh.rotation.x=-Math.PI/2;dl.mesh.position.copy(flPos(0,0.05,-22));flick.add(dl.mesh);
- flDeckLabel=dl;
- // goal: posts x+-5, crossbar y4.1, net, GOAL sign
- for(const sx of[-1,1])flCyl(0.42,0.42,4.1,0xffffff,sx*5,2.05,149.5);
- const bar=flCyl(0.42,0.42,10.8,0xffffff,0,4.1,149.5);bar.rotation.z=Math.PI/2;
- const net=flBox(10,4.1,0.3,0x9fd8ff,0,2.05,155.5);
- net.material=new THREE.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:0.20});
- const goalSign=makePanel(8*FL_S,3*FL_S,512,192);
- {const g=goalSign.g;g.fillStyle='#ffe066';g.strokeStyle='#5a3400';g.lineWidth=10;
-  g.font='900 128px system-ui,sans-serif';g.textAlign='center';
-  g.strokeText('GOAL',256,140);g.fillText('GOAL',256,140);goalSign.tex.needsUpdate=true;}
- goalSign.mesh.position.copy(flPos(0,7.6,149.5));flick.add(goalSign.mesh);
- // keeper: orange torso, skin head, navy hips, white legs, green gloves
- const keeper=new THREE.Group();
- const kAdd=(m,x,y,z)=>{m.position.set(x*FL_S,y*FL_S,z*FL_S);keeper.add(m);return m;};
- kAdd(new THREE.Mesh(new THREE.CylinderGeometry(0.75*FL_S,0.85*FL_S,1.9*FL_S,12),lam(0xff8a1f)),0,2,0);
- kAdd(new THREE.Mesh(new THREE.SphereGeometry(0.58*FL_S,16,12),lam(0xf2c49b)),0,3.55,0);
- kAdd(new THREE.Mesh(new THREE.BoxGeometry(1.5*FL_S,0.8*FL_S,0.9*FL_S),lam(0x14265e)),0,0.95,0);
- for(const sx of[-1,1]){
-  kAdd(new THREE.Mesh(new THREE.CylinderGeometry(0.3*FL_S,0.34*FL_S,1.1*FL_S,10),lam(0xffffff)),sx*0.45,0.45,0);
-  const arm=kAdd(new THREE.Mesh(new THREE.CylinderGeometry(0.26*FL_S,0.3*FL_S,1.7*FL_S,10),lam(0xff8a1f)),sx*1.25,2.6,0);
-  arm.rotation.z=sx*0.85;
-  kAdd(new THREE.Mesh(new THREE.SphereGeometry(0.52*FL_S,14,10),lam(0x2ee26b)),sx*1.95,3.25,0);
- }
- keeper.position.copy(flPos(0,0,150.1));flick.add(keeper);FL.keeper=keeper;
- // crowd stands + floodlights + stars (original env)
- const crowdCv=document.createElement('canvas');crowdCv.width=512;crowdCv.height=128;
- {const g=crowdCv.getContext('2d');g.fillStyle='#0a0620';g.fillRect(0,0,512,128);
-  const cols=['#ff3df0','#4df3ff','#ffb02e','#ff2a6d','#3dff9a','#e0e6ff'];
-  for(let r=0;r<6;r++)for(let i=0;i<64;i++){
-   g.fillStyle=cols[(i+r)%6];g.fillRect(i*8+1,18+r*18,6,10);
-   g.fillStyle='#f2c49b';g.beginPath();g.arc(i*8+4,14+r*18,3,0,7);g.fill();}}
- const crowdTex=new THREE.CanvasTexture(crowdCv);crowdTex.wrapS=THREE.RepeatWrapping;crowdTex.repeat.x=7;
- for(const sx of[-1,1]){
-  const stand=new THREE.Mesh(new THREE.PlaneGeometry(230*FL_S,34*FL_S),
-   new THREE.MeshBasicMaterial({map:crowdTex,color:0x8a8aa8,side:THREE.DoubleSide}));
-  stand.position.copy(flPos(sx*64,22,76));stand.rotation.y=sx>0?-Math.PI/2+0.42:Math.PI/2-0.42;
-  flick.add(stand);}
- const farStand=new THREE.Mesh(new THREE.PlaneGeometry(110*FL_S,22*FL_S),
-  new THREE.MeshBasicMaterial({map:crowdTex,color:0x8a8aa8,side:THREE.DoubleSide}));
- farStand.position.copy(flPos(0,11,196));farStand.rotation.y=Math.PI;flick.add(farStand);
- for(const sx of[-1,1])for(const z of[12,138]){
-  flCyl(0.5,0.7,52,0x2a1a4a,sx*40,26,z);
-  const head=flBox(11,7,1,0xfff3c9,sx*40,53,z,true);head.lookAt(0,0.5,0);}
- const sg=new THREE.BufferGeometry(),sp=[];
- for(let i=0;i<700;i++){const a=rand(0,6.28),el=rand(0.15,1.3),r=rand(60,90);
-  sp.push(Math.cos(a)*Math.cos(el)*r,Math.sin(el)*r,Math.sin(a)*Math.cos(el)*r-14);}
- sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
- flick.add(new THREE.Points(sg,new THREE.PointsMaterial({color:0xffffff,size:0.09,fog:false})));
- flick.add(FL.elements);
- // minimap on right rail (original proportions: tall thin strip)
- flMinimap=makePanel(0.25,1.55,128,800);
- flMinimap.mesh.position.set(1.85,1.45,-1.9);flMinimap.mesh.rotation.y=-0.35;
- scene.add(flMinimap.mesh);flMinimap.mesh.visible=false;
-}
-function drawFlickFloor(){
- const th=FL.themes[(G.stage-1)%4],g=flFloorCanvas.getContext('2d');
- const W=512,H=1024,z2y=z=>(1-(z+11)/171)*H,x2x=x=>(x+18)/36*W;
- const gr=g.createLinearGradient(0,H,0,0);gr.addColorStop(0,th.floor[0]);gr.addColorStop(1,th.floor[1]);
- g.fillStyle=gr;g.fillRect(0,0,W,H);
- if(th.pitch){
-  for(let z=0;z<160;z+=8){g.fillStyle='rgba(255,255,255,0.05)';
-   g.fillRect(0,z2y(z+8),W,z2y(z)-z2y(z+8));}
-  g.strokeStyle='rgba(255,255,255,0.85)';g.lineWidth=4;
-  g.strokeRect(x2x(-16.4),z2y(152),x2x(16.4)-x2x(-16.4),z2y(-8)-z2y(152));
-  g.beginPath();g.moveTo(0,z2y(80));g.lineTo(W,z2y(80));g.stroke();
-  g.beginPath();g.arc(x2x(0),z2y(80),8.5/36*W,0,7);g.stroke();
-  g.strokeRect(x2x(-11),z2y(152),x2x(11)-x2x(-11),z2y(128)-z2y(152));
-  g.strokeRect(x2x(-6),z2y(152),x2x(6)-x2x(-6),z2y(143)-z2y(152));
- }else{
-  g.strokeStyle='rgba(255,255,255,0.07)';g.lineWidth=2;
-  for(let i=-12;i<24;i++){g.beginPath();g.moveTo(i*64,0);g.lineTo(i*64+512,H);g.stroke();
-   g.beginPath();g.moveTo(i*64,0);g.lineTo(i*64-512,H);g.stroke();}
-  for(const cz of[30,70,110])for(const r of[7,12,16]){
-   g.strokeStyle=r===12?th.ring:th.ring2;g.globalAlpha=0.35;g.lineWidth=3;
-   g.beginPath();g.arc(x2x(0),z2y(cz),r/36*W,0,7);g.stroke();g.globalAlpha=1;}
-  g.fillStyle=th.chev;g.globalAlpha=0.5;
-  for(let z=14;z<150;z+=12)for(const sx of[-13,13]){
-   g.beginPath();g.moveTo(x2x(sx),z2y(z+3));g.lineTo(x2x(sx-1.6),z2y(z));g.lineTo(x2x(sx+1.6),z2y(z));g.fill();}
-  g.globalAlpha=0.16;g.fillStyle='#ffffff';g.font='900 44px system-ui,sans-serif';g.textAlign='center';
-  g.fillText('KICK-OFF',x2x(0),z2y(22));g.fillText('MIDFIELD',x2x(0),z2y(62));
-  g.fillText('FINAL THIRD',x2x(0),z2y(108));g.globalAlpha=1;
- }
- // kick zone: cyan band z-6..8, hazard z-11..-6, lines, tee
- g.fillStyle='rgba(77,243,255,0.30)';g.fillRect(0,z2y(8),W,z2y(-6)-z2y(8));
- g.fillStyle='#0a0a14';g.fillRect(0,z2y(-6),W,z2y(-11)-z2y(-6));
- g.fillStyle='#ff2a6d';
- for(let x=-40;x<W+40;x+=36){g.beginPath();g.moveTo(x,z2y(-6));g.lineTo(x+18,z2y(-6));
-  g.lineTo(x+18+14,z2y(-11));g.lineTo(x+14,z2y(-11));g.fill();}
- g.fillStyle='#ff2a6d';g.fillRect(0,z2y(-6)-2,W,4);
- g.fillStyle='#4df3ff';g.fillRect(0,z2y(8)-2,W,4);
- g.strokeStyle='rgba(255,255,255,0.9)';g.lineWidth=3;g.setLineDash([12,9]);
- g.beginPath();g.moveTo(0,z2y(8));g.lineTo(W,z2y(8));g.stroke();
- g.beginPath();g.arc(x2x(0),z2y(3.5),4.2/36*W,0,7);g.stroke();g.setLineDash([]);
- g.fillStyle='#4df3ff';g.font='900 34px system-ui,sans-serif';g.textAlign='center';
- g.fillText('KICK ZONE',x2x(0),z2y(10.2));
- g.font='800 20px system-ui,sans-serif';g.fillText('TEE',x2x(0),z2y(8.6)+22);
- flFloorTex.needsUpdate=true;
-}
-function drawDeckLabel(kickable){
- const g=flDeckLabel.g;g.clearRect(0,0,1024,342);
- g.fillStyle=kickable?'rgba(0,60,70,0.92)':'rgba(70,0,50,0.92)';g.fillRect(0,0,1024,342);
- g.strokeStyle=kickable?'#4df3ff':'#ff3df0';g.lineWidth=14;g.strokeRect(10,10,1004,322);
- g.fillStyle=kickable?'#4df3ff':'#ff3df0';g.textAlign='center';
- g.font='900 118px system-ui,sans-serif';
- g.fillText(kickable?'KICK NOW!':'FOOT PAD',512,160);
- g.fillStyle='#eaffff';g.font='700 44px system-ui,sans-serif';
- g.fillText(kickable?'swing your foot through the ball':
-  "the ball is live — save it when it drops into the kick zone",512,248);
- flDeckLabel.tex.needsUpdate=true;
-}
-function drawMinimap(){
- const g=flMinimap.g;g.clearRect(0,0,128,800);
- g.fillStyle='rgba(7,3,26,0.88)';g.fillRect(0,0,128,800);
- g.strokeStyle='#ff3df0';g.lineWidth=3;g.strokeRect(4,4,120,792);
- const mx=x=>64+x/36*110,mz=z=>792-(z+11)/171*784;
- const dot=(x,z,c,r=4)=>{g.fillStyle=c;g.beginPath();g.arc(mx(x),mz(z),r,0,7);g.fill();};
- g.fillStyle='rgba(77,243,255,0.35)';g.fillRect(9,mz(8),110,mz(-11)-mz(8));
- FL.pits.forEach(p=>dot(p.x,p.z,'#ff2a6d'));
- FL.pops.forEach(p=>dot(p.x,p.z,'#ffffff',3));
- FL.hoops.forEach(p=>dot(p.x,p.z,'#4df3ff',5));
- FL.sockets.forEach((s,i)=>dot(s.x,s.z,'#'+ORB_COLS[i%5].toString(16).padStart(6,'0'),6));
- FL.orbs.forEach((o,i)=>{if(!o.captured)dot(o.x,o.z,'#'+ORB_COLS[i%5].toString(16).padStart(6,'0'),5);});
- if(FL.boot&&FL.boot.phase!=='idle')dot(FL.boot.x,FL.boot.z,'#ffb02e',7);
- dot(flickBall.x,flickBall.z,'#ffffff',6);
- g.fillStyle='#ffe066';g.font='900 22px system-ui,sans-serif';g.textAlign='center';
- g.fillText('GOAL',64,mz(149.5)-8);
- flMinimap.tex.needsUpdate=true;
-}
-// seeded generator (original Ev mulberry-style)
-function flRng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;
- let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;
- return((t^t>>>14)>>>0)/4294967296;};}
-function buildFlickStage(level){
- while(FL.elements.children.length)FL.elements.remove(FL.elements.children[0]);
- FL.hoops=[];FL.sockets=[];FL.orbs=[];FL.pads=[];FL.pits=[];FL.pops=[];
- FL.posts=[];FL.rubbers=[];FL.spinners=[];FL.gems=[];FL.letters=[];FL.ramps=[];
- const d=FLICKY_DIFFS[save.flickyDiff];
- const rnd=flRng(9173+level*1597),placed=[{x:0,z:152.5,r:7.5}];
- const place=(r,z0,z1,xLim=16)=>{
-  for(let tries=0;tries<90;tries++){
-   const x=(rnd()*2-1)*Math.min(xLim,18-r-1.4),z=z0+rnd()*(z1-z0);
-   if(z>142&&Math.hypot(x,z-142)>18-r-1)continue;
-   if(placed.some(q=>Math.hypot(x-q.x,z-q.z)<r+q.r+1.6))continue;
-   placed.push({x,z,r});return{x,z};}
-  return{x:0,z:(z0+z1)/2};};
- const el=(m,x,h,z)=>{m.position.copy(flPos(x,h,z));FL.elements.add(m);return m;};
- const eBox=(w,h,dep,c,x,hh,z,em)=>el(new THREE.Mesh(new THREE.BoxGeometry(w*FL_S,h*FL_S,dep*FL_S),
-  em?new THREE.MeshBasicMaterial({color:c}):lam(c)),x,hh,z);
- const eCyl=(rt,rb,h,c,x,hh,z,em)=>el(new THREE.Mesh(new THREE.CylinderGeometry(rt*FL_S,rb*FL_S,h*FL_S,18),
-  em?new THREE.MeshBasicMaterial({color:c}):lam(c)),x,hh,z);
- const eSph=(r,c,x,hh,z,em)=>el(new THREE.Mesh(new THREE.SphereGeometry(r*FL_S,16,12),
-  em?new THREE.MeshBasicMaterial({color:c}):lam(c)),x,hh,z);
- // ramps 2 (orange chevron, magenta rails)
- [[28,40],[76,90]].forEach(([z0,z1])=>{const q=place(4.6,z0,z1,9);
-  const rise=3.6+0.15*Math.min(level,4);
-  const ramp=eBox(6,0.5,9.6,0x2a1408,q.x,rise/2,q.z);ramp.rotation.x=Math.atan2(rise,9);
-  for(let i=0;i<4;i++){const ch=eBox(5.4,0.16,0.9,0xff8a1f,q.x,rise*(i+0.5)/4+0.3,q.z-3.4+i*2.2,true);
-   ch.rotation.x=Math.atan2(rise,9);}
-  for(const sx of[-1,1]){const rail=eBox(0.5,rise+1.4,9.6,0xff3df0,q.x+sx*3.1,(rise+1.4)/2,q.z,true);
-   rail.rotation.x=Math.atan2(rise,9)*0.4;}
-  FL.ramps.push({x:q.x,z:q.z-4.5,rise});});
- // hoops 3
- [[52,62],[98,108],[124,134]].forEach(([z0,z1])=>{const q=place(3.2,z0,z1,10);
-  const ring=el(new THREE.Mesh(new THREE.TorusGeometry(2.7*FL_S,0.16*FL_S,10,40),
-   new THREE.MeshBasicMaterial({color:0x4df3ff})),q.x,4.2,q.z);
-  eCyl(0.12,0.12,1.8,0xe0e6ff,q.x,0.9,q.z);
-  FL.hoops.push({x:q.x,z:q.z,mesh:ring,lit:false,cool:0});});
- // sockets + nests/orbs
- const nSock=Math.min(5,2+Math.floor(level/2));
- for(let i=0;i<nSock;i++){const q=place(2.6,64+15*i,76+15*i);
-  const col=ORB_COLS[i%5];
-  const ring=el(new THREE.Mesh(new THREE.TorusGeometry(1.8*FL_S,0.24*FL_S,10,36),
-   new THREE.MeshBasicMaterial({color:col})),q.x,0.3,q.z);
-  ring.rotation.x=Math.PI/2;
-  const beam=eCyl(1.5,1.5,9,col,q.x,4.5,q.z,true);
-  beam.material=new THREE.MeshBasicMaterial({color:col,transparent:true,opacity:0.16});
-  FL.sockets.push({x:q.x,z:q.z,filled:false,mesh:ring,beam,color:col});
-  const nq=place(1.8,9+7*i,20+7*i);
-  const nest=el(new THREE.Mesh(new THREE.TorusGeometry(1.3*FL_S,0.16*FL_S,8,30),
-   new THREE.MeshBasicMaterial({color:col})),nq.x,0.25,nq.z);
-  nest.rotation.x=Math.PI/2;
-  const orbMesh=eSph(0.98,col,nq.x,1.0,nq.z,true);
-  FL.orbs.push({x:nq.x,z:nq.z,h:0.3,vx:0,vz:0,vy:0,nestX:nq.x,nestZ:nq.z,
-   nested:true,captured:false,mesh:orbMesh,color:col,respawn:0});}
- // saucer
- {const q=place(3,70,96);
-  const ring=el(new THREE.Mesh(new THREE.TorusGeometry(2.1*FL_S,0.3*FL_S,10,36),
-   new THREE.MeshBasicMaterial({color:0xffe066})),q.x,0.4,q.z);
-  ring.rotation.x=Math.PI/2;FL.saucer={x:q.x,z:q.z,mesh:ring,cool:0};}
- // spinners
- const nSpin=level>=2?2:1;
- for(let i=0;i<nSpin;i++){const q=place(4,42,122);
-  const grp=new THREE.Group();grp.position.copy(flPos(q.x,1.1,q.z));FL.elements.add(grp);
-  for(let a=0;a<4;a++){const arm=new THREE.Mesh(new THREE.BoxGeometry(3.4*FL_S,0.5*FL_S,0.7*FL_S),
-    lam(a%2?0xff3df0:0xe0e6ff));
-   arm.position.set(Math.cos(a*Math.PI/2)*1.7*FL_S,0,-Math.sin(a*Math.PI/2)*1.7*FL_S);
-   arm.rotation.y=a*Math.PI/2;grp.add(arm);}
-  const post=new THREE.Mesh(new THREE.CylinderGeometry(0.7*FL_S,0.7*FL_S,2.2*FL_S,12),lam(0xe0e6ff));
-  post.position.y=-1.1*FL_S;grp.add(post);
-  FL.spinners.push({x:q.x,z:q.z,mesh:grp,angle:0,omega:i?1.6:2.3,boost:0});}
- // pop bumpers
- const nPop=Math.min(16,6+2*level);
- for(let i=0;i<nPop;i++){const q=place(2.6,20,152),col=ORB_COLS[i%5];
-  eCyl(2.2,2.45,2.6,0x1b1034,q.x,1.3,q.z);
-  const cap=eCyl(1.9,2.05,0.55,col,q.x,2.35,q.z,true);
-  FL.pops.push({x:q.x,z:q.z,mesh:cap,cool:0});}
- // spring pads (orange out 60% / cyan up 40%, seeded)
- for(let i=0;i<nSock;i++){const q=place(3,26,132),out=rnd()<0.6;
-  eCyl(2.7,2.9,0.55,0x1b1034,q.x,0.28,q.z);
-  const top=eCyl(2.2,2.2,0.4,out?0xff8a1f:0x4df3ff,q.x,1.05,q.z,true);
-  const arrow=el(new THREE.Mesh(new THREE.ConeGeometry(0.8*FL_S,1.4*FL_S,12),
-   new THREE.MeshBasicMaterial({color:0xffffff})),q.x,2.0,q.z);
-  if(out)arrow.rotation.x=Math.PI; // out = back at player
-  FL.pads.push({x:q.x,z:q.z,mode:out?'out':'up',mesh:top,cool:0});}
- // pits (spiral disc + pink ring)
- const nPit=clamp(3+level+d.pits,1,11);
- for(let i=0;i<nPit;i++){const q=place(2.6,24,150);
-  const disc=eCyl(2.05,2.05,0.18,0x05050f,q.x,0.1,q.z,true);
-  const ring=el(new THREE.Mesh(new THREE.TorusGeometry(2.25*FL_S,0.28*FL_S,8,36),
-   new THREE.MeshBasicMaterial({color:0xff2a6d})),q.x,0.22,q.z);
-  ring.rotation.x=Math.PI/2;
-  FL.pits.push({x:q.x,z:q.z,mesh:disc,cool:0});}
- // posts 10
- for(let i=0;i<10;i++){const q=place(0.6,12,150);
-  eCyl(0.55,0.55,2.2,0xe0e6ff,q.x,1.1,q.z);
-  const ring=el(new THREE.Mesh(new THREE.TorusGeometry(0.62*FL_S,0.14*FL_S,8,24),
-   new THREE.MeshBasicMaterial({color:0xff3df0})),q.x,1.3,q.z);
-  ring.rotation.x=Math.PI/2;
-  FL.posts.push({x:q.x,z:q.z,cool:0});}
- // rubber bars 8
- for(let i=0;i<8;i++){const q=place(3.2,18,140),ang=rnd()*Math.PI;
-  const bar=eBox(6,1.5,0.8,0xff3df0,q.x,1.15,q.z,true);bar.rotation.y=ang;
-  for(const e of[-1,1])eCyl(0.55,0.55,1.9,0xe0e6ff,
-   q.x+Math.cos(ang)*3*e,0.95,q.z-Math.sin(ang)*3*e);
-  FL.rubbers.push({x:q.x,z:q.z,ang,cool:0});}
- // gems 14 (every 3rd air)
- for(let i=0;i<14;i++){const q=place(1.2,10,152),air=i%3===2;
-  const gem=el(new THREE.Mesh(new THREE.OctahedronGeometry(0.95*FL_S),
-   new THREE.MeshBasicMaterial({color:0xffe066})),q.x,air?4.2:0.95,q.z);
-  FL.gems.push({x:q.x,z:q.z,h:air?4.2:0.95,air,mesh:gem,taken:false});}
- // GOALS letters 5
- 'GOALS'.split('').forEach((ch,i)=>{const q=place(1.5,22+27*i,44+27*i);
-  const ico=el(new THREE.Mesh(new THREE.IcosahedronGeometry(1.25*FL_S),
-   new THREE.MeshBasicMaterial({color:0xff3df0})),q.x,2.4,q.z);
-  const panel=makePanel(2.8*FL_S,2.8*FL_S,160,160);
-  const g=panel.g;g.fillStyle='#ffffff';g.font='900 118px system-ui,sans-serif';
-  g.textAlign='center';g.fillText(ch,80,122);panel.tex.needsUpdate=true;
-  panel.mesh.position.copy(flPos(q.x,4.6,q.z));FL.elements.add(panel.mesh);
-  FL.letters.push({x:q.x,z:q.z,ch,mesh:ico,panel:panel.mesh,taken:false});});
- // giant boot hazard (hidden until wind-up)
- const boot=new THREE.Group();
- const bAdd=(m,x,y,z)=>{m.position.set(x*FL_S,y*FL_S,z*FL_S);boot.add(m);return m;};
- bAdd(new THREE.Mesh(new THREE.BoxGeometry(4.2*FL_S,2.2*FL_S,10*FL_S),lam(0x161616)),0,1.1,0);
- bAdd(new THREE.Mesh(new THREE.BoxGeometry(4*FL_S,4.6*FL_S,6.4*FL_S),lam(0xff8a1f)),0,4.4,-1.2);
- const bToe=bAdd(new THREE.Mesh(new THREE.SphereGeometry(2.3*FL_S,16,12),lam(0xff8a1f)),0,1.9,4.4);
- bToe.scale.set(0.9,0.75,1.2);
- bAdd(new THREE.Mesh(new THREE.BoxGeometry(4.1*FL_S,3.4*FL_S,2.6*FL_S),lam(0xffffff)),0,4.6,-4.2);
- boot.visible=false;FL.elements.add(boot);
- const bootRing=el(new THREE.Mesh(new THREE.TorusGeometry(3.3*FL_S,0.32*FL_S,8,40),
-  new THREE.MeshBasicMaterial({color:0xff8a1f})),0,0.3,60);
- bootRing.rotation.x=Math.PI/2;bootRing.visible=false;
- FL.boot={mesh:boot,ring:bootRing,phase:'idle',t:rand(4,8),x:0,z:60,hitDone:false};
- drawFlickFloor();
-}
-const flickBall={x:0,z:3.5,h:0,vx:0,vz:0,vy:0,cool:0,prevZ:3.5,held:0,stallT:0,hopT:1};
-function flickScore(n,label){const d=FLICKY_DIFFS[save.flickyDiff];
- addScore(Math.round(n*d.score*G.mult),label);}
-function resetFlickyStage(keepScore){
- buildFlickStage(G.stage);G.gems=0;G.lettersGot=0;serveFlicky();
-}
-function serveFlicky(){
- G.state='serve';G.serveT=1.0;G.saveT=0;
- Object.assign(flickBall,{x:0,z:3.5,h:0,vx:0,vz:0,vy:0,cool:0,prevZ:3.5,held:0,stallT:0});
- placeFlickBall();drawDeckLabel(true);
-}
-function placeFlickBall(){
- const p=flPos(flickBall.x,flickBall.h+1.0,flickBall.z);
- flick.localToWorld(p);sack.position.copy(p);sackPos.copy(p);
- const grow=flickBall.z<-4&&flickBall.h>0.5?1.8:1.28;
- sack.userData.ball.scale.set(grow,grow*0.88,grow);
-}
-function flickKickable(){return flickBall.z<8&&flickBall.cool<=0&&
- (G.state==='play'||G.state==='serve')&&flickBall.held<=0;}
-// range 4..115 + aim direction, original kick formula
-function flickyKick(power,aimX,zone){
- if(!flickKickable()){
-  if(G.state==='play'&&flickBall.z>=8)showBanner("TOO EARLY — IT'S LIVE!",'Wait for the kick zone','#ff3df0',900);
-  return false;}
- const d=FLICKY_DIFFS[save.flickyDiff],now=performance.now()/1000;
- const clutch=flickBall.z<-9&&flickBall.h<3,fly=flickBall.z>=-9&&flickBall.z<-8&&flickBall.h>=3;
- const volley=flickBall.h>1.2;
- if(G.state==='serve'){G.state='play';G.saveT=d.save;}
- flickBall.cool=0.8;
- let range=clamp(18+power*52,4,115);
- if(zone==='TOE')range*=1.14;else if(zone==='HEEL')range*=0.82;
- else if(zone==='INSTEP')range*=1.0;
- const o=clamp(0.28+range/160,0.28,0.62);
- const l=Math.min(52.8,Math.sqrt(range*30/(2*o)));
- let dirx=clamp(aimX,-1,1);
- if(zone==='INSIDE')dirx=clamp(dirx-(flickBall.x>0?0.35:-0.35),-1,1);
- if(zone==='OUTSIDE')dirx=clamp(dirx+(flickBall.x>0?0.35:-0.35),-1,1);
- if(Math.abs(flickBall.x)>15)dirx=clamp(dirx-Math.sign(flickBall.x)*0.6,-1,1);
- const inv=1/Math.hypot(dirx,1);
- flickBall.vx=dirx*inv*l;flickBall.vz=inv*l;flickBall.vy=o*l;
- flickBall.h=Math.max(flickBall.h,0.05);
- G.hits++;G.kicks=(G.kicks||0)+1;
- const chain=(now-(G.lastKick||-99)<3)?(G.chain||0)+1:1;
- G.chain=chain;G.lastKick=now;
- if(chain>=2)flickScore(10*Math.min(chain,5),null);
- if(volley)flickScore(150,'VOLLEY!');
- if(clutch||fly){
-  G.clutch=(now-(G.lastClutch||-99)<8)?G.clutch+1:1;G.lastClutch=now;
-  flickScore((clutch?1500:900)*G.clutch,(clutch?'CLUTCH SAVE!':'FLY SAVE!')+(G.clutch>1?' x'+G.clutch:''));
-  flickBall.vx*=1.12;flickBall.vz*=1.12;sfx.trick();
- }else sfx.kick(1.25);
- drawHUD();syncDOM();return true;
-}
-function flickyLose(why){
- if(G.saveT>0){showBanner('BALL SAVED!','Kickoff grace','#4df3ff',1300);sfx.trick();serveFlicky();return;}
- G.lives--;G.mult=1;G.goalStreak=0;sfx.drop();
- if(G.lives<=0){endRun(why);return;}
- showBanner(why,'Lives '+G.lives+' · Stage '+G.stage,'#ff5b4a',1400);serveFlicky();
-}
-function circleHit(b,cx,cz,r,minExit,rest,popVy){
- const dx=b.x-cx,dz=b.z-cz,d=Math.hypot(dx,dz),min=r+1.0;
- if(d>=min||d===0)return false;
- const nx=dx/d,nz=dz/d;b.x=cx+nx*min;b.z=cz+nz*min;
- const vn=b.vx*nx+b.vz*nz;
- if(vn<0){b.vx-=vn*nx*(1+rest);b.vz-=vn*nz*(1+rest);}
- const sp=Math.hypot(b.vx,b.vz);
- if(sp<minExit&&sp>0.01){b.vx*=minExit/sp;b.vz*=minExit/sp;}
- else if(sp<=0.01){b.vx=nx*minExit;b.vz=nz*minExit;}
- if(popVy)b.vy=Math.max(b.vy,popVy);
- return true;
-}
-function stepFlickBody(b,dt,isBall){
- const d=FLICKY_DIFFS[save.flickyDiff];
- const grounded=b.h<=0.01&&b.vy<=0;
- b.vy-=30*dt;
- b.vz-=(grounded?13:7.8)*dt; // constant back-drag toward player
- const fr=grounded?0.05:0.02;
- b.vx*=1-fr*dt;b.vz*=1-fr*dt;
- const hs=Math.hypot(b.vx,b.vz);
- if(hs>66){b.vx*=66/hs;b.vz*=66/hs;}
- b.prevZ=b.z;
- b.x+=b.vx*dt;b.z+=b.vz*dt;b.h+=b.vy*dt;
- // ramps: ground height rises along ramp
- let groundH=0;
- for(const r of FL.ramps){
-  if(Math.abs(b.x-r.x)<3&&b.z>r.z&&b.z<r.z+9){
-   groundH=Math.max(groundH,r.rise*(b.z-r.z)/9);
-   if(b.h<=groundH+0.05)b.vz-=30*(r.rise/9)*0.55*dt;
-  }}
- if(b.z<-10.5)groundH=-99; // drain drop
- if(b.h<=groundH){
-  b.h=groundH;
-  if(b.vy<-1.8){
-   const t=performance.now()/1000;
-   const rest=clamp((0.74+0.13*Math.sin(0.31*t)+0.07*Math.sin(0.97*t+1.3))*
-     (isBall?1:0.85)*rand(0.82,1.18),0.05,0.9);
-   b.vy=-b.vy*rest;b.vx*=0.95;b.vz*=0.95;
-  }else b.vy=0;
- }
- // side walls + far cap
- if(b.z<142){
-  if(b.x<-17){b.x=-17;b.vx=Math.abs(b.vx)*0.74;}
-  if(b.x>17){b.x=17;b.vx=-Math.abs(b.vx)*0.74;}
- }else{
-  const dx=b.x,dz=b.z-142,dist=Math.hypot(dx,dz);
-  if(dist>17){const nx=dx/dist,nz=dz/dist;b.x=nx*17;b.z=142+nz*17;
-   const vn=b.vx*nx+b.vz*nz;
-   if(vn>0){b.vx-=vn*nx*1.66;b.vz-=vn*nz*1.66;}}
- }
-}
-function stepFlicky(dt){
- const d=FLICKY_DIFFS[save.flickyDiff],t=performance.now()/1000;
- const speedMul=(1.65+Math.min(0.5,(G.stage-1)*0.035))*d.spd;
- // keeper random wander (original AI)
- FL.keeperT-=dt;
- if(FL.keeperT<=0){FL.keeperT=rand(0.35,1.45);
-  const r=Math.random();
-  FL.keeperTX=r<0.12?FL.keeperX:rand(-3.3,3.3);
-  FL.keeperDive=r>=0.12&&r<0.26?0.32:0;}
- FL.keeperDive=Math.max(0,(FL.keeperDive||0)-dt);
- const kSpeed=(5.5+Math.min(G.stage,8)*0.7)*d.keeper*(FL.keeperDive>0?2.4:1);
- const kPrev=FL.keeperX;
- FL.keeperX+=clamp(FL.keeperTX-FL.keeperX,-kSpeed*dt,kSpeed*dt);
- FL.keeperVx=dt>0?(FL.keeperX-kPrev)/dt:0;
- FL.keeper.position.copy(flPos(FL.keeperX,0,150.1));
- FL.keeper.rotation.z=clamp(-FL.keeperVx*0.03,-0.4,0.4);
- FL.kickGlow.material.opacity=flickKickable()?0.10+Math.sin(t*6)*0.08:0.03;
- for(const g of FL.gems)if(!g.taken){g.mesh.rotation.y+=dt*3;
-  g.mesh.position.y=flPos(g.x,g.h+Math.sin(t*3+g.x)*0.25,g.z).y;}
- for(const sp of FL.spinners){sp.boost=Math.max(0,sp.boost-0.9*dt);
-  sp.angle+=(sp.omega+sp.boost)*dt;sp.mesh.rotation.y=sp.angle;}
- for(const p of FL.pits)p.mesh.rotation.y+=dt*2.4;
- flickBall.cool=Math.max(0,flickBall.cool-dt);
- if(G.state==='serve'){tryFlickyBootKick();placeFlickBall();
-  drawDeckLabel(flickKickable());return;}
- if(G.state!=='play'){placeFlickBall();return;}
- G.saveT=Math.max(0,G.saveT-dt);
- drawDeckLabel(flickKickable());
- const simDt=dt*speedMul,steps=Math.min(26,Math.max(4,Math.ceil(simDt*360))),h=simDt/steps;
- for(let s=0;s<steps;s++){
-  if(flickBall.held>0){flickBall.held-=h;
-   if(flickBall.held<=0){ // goal eject / pit cannon handled by heldKind
-    if(flickBall.heldKind==='goal'){flickBall.vz=-rand(14,28);flickBall.vy=rand(8,16);flickBall.z=149;}
-    else if(flickBall.heldKind==='pit'){flickBall.vy=rand(22,30);
-     flickBall.vz=-rand(38,66);flickBall.vx=clamp(rand(-10,10)-flickBall.x,-18,18);}
-    else if(flickBall.heldKind==='saucer'){flickBall.vz=rand(26,34);flickBall.vy=rand(14,18);
-     flickBall.vx=-flickBall.x*0.4;}
-    flickBall.heldKind=null;}
-   continue;}
-  stepFlickBody(flickBall,h,true);
-  // grounded hop keeps it lively
-  flickBall.hopT-=h;
-  if(flickBall.h<=0.01&&Math.hypot(flickBall.vx,flickBall.vz)>5&&flickBall.hopT<=0){
-   flickBall.vy=rand(4,8.6);flickBall.hopT=rand(0.45,1.55);}
-  // stall rescue
-  if(flickBall.h<=0.01&&Math.hypot(flickBall.vx,flickBall.vz)<0.8&&flickBall.z>2){
-   flickBall.stallT+=h;
-   if(flickBall.stallT>2.5){flickBall.stallT=0;flickBall.vy=16;flickBall.vz=8;
-    flickBall.vx=rand(-4,4);showBanner('BREEZE!','','#4df3ff',900);}
-  }else flickBall.stallT=0;
-  // elements
-  for(const hp of FL.hoops){hp.cool=Math.max(0,hp.cool-h);
-   if(hp.cool<=0&&Math.sign(flickBall.prevZ-hp.z)!==Math.sign(flickBall.z-hp.z)&&
-      Math.hypot(flickBall.x-hp.x,flickBall.h+1-4.2)<2.6){
-    hp.cool=1;flickScore(1000,'HOOP!');
-    if(!hp.lit){hp.lit=true;hp.mesh.material.color.setHex(0xffffff);
-     if(FL.hoops.every(x=>x.lit)){flickScore(4000,'HOOP BONUS!');
-      FL.hoops.forEach(x=>{x.lit=false;x.mesh.material.color.setHex(0x4df3ff);});}}
-    sfx.trick();drawHUD();}}
-  for(const p of FL.pops){p.cool=Math.max(0,p.cool-h);
-   if(flickBall.h<2.8&&circleHit(flickBall,p.x,p.z,2.2,32,0.5,rand(10,26))&&p.cool<=0){
-    p.cool=0.08;flickScore(100,null);sfx.bumper();
-    p.mesh.scale.set(1.15,0.75,1.15);setTimeout(()=>p.mesh.scale.set(1,1,1),90);drawHUD();}}
-  for(const p of FL.posts){p.cool=Math.max(0,p.cool-h);
-   if(flickBall.h<2.4&&circleHit(flickBall,p.x,p.z,0.55,11,0.6,0)&&p.cool<=0){
-    p.cool=0.2;flickScore(25,null);sfx.bumper();drawHUD();}}
-  for(const r of FL.rubbers){r.cool=Math.max(0,r.cool-h);
-   const ex=Math.cos(r.ang)*3,ez=-Math.sin(r.ang)*3;
-   const tt=clamp(((flickBall.x-r.x)*ex+(flickBall.z-r.z)*ez)/9,-1,1);
-   if(flickBall.h<2.2&&circleHit(flickBall,r.x+ex*tt,r.z+ez*tt,0.4,22,1.0,rand(5,11))&&r.cool<=0){
-    r.cool=0.2;flickScore(20,null);sfx.bumper();drawHUD();}}
-  for(const sp of FL.spinners){
-   if(flickBall.h<1.9){
-    for(let a=0;a<4;a++){const ang=sp.angle+a*Math.PI/2;
-     const ex=Math.cos(ang)*3.4,ez=-Math.sin(ang)*3.4;
-     const tt=clamp(((flickBall.x-sp.x)*ex+(flickBall.z-sp.z)*ez)/(3.4*3.4),0,1);
-     if(circleHit(flickBall,sp.x+ex*tt,sp.z+ez*tt,0.35,16,0.55,4)){
-      sp.boost=Math.min(5,sp.boost+1.6);flickScore(25,null);sfx.bumper();drawHUD();break;}}}}
-  for(const pd of FL.pads){pd.cool=Math.max(0,pd.cool-h);
-   if(pd.cool<=0&&flickBall.h<=1.4&&Math.hypot(flickBall.x-pd.x,flickBall.z-pd.z)<3.2){
-    pd.cool=0.55;flickBall.vy=rand(21,34);
-    if(pd.mode==='out'){flickBall.vz=-rand(10,26+G.stage);flickBall.vx=rand(-9,9);
-     showBanner('SPRING PAD!','It launches at you','#ff8a1f',900);}
-    else{flickBall.vz=rand(16,38);flickBall.vx=rand(-6,6);
-     showBanner('SPRING PAD!','','#4df3ff',800);}
-    flickScore(150,null);sfx.bumper();drawHUD();}}
-  for(const pit of FL.pits){pit.cool=Math.max(0,pit.cool-h);
-   const dist=Math.hypot(flickBall.x-pit.x,flickBall.z-pit.z);
-   if(pit.cool<=0&&flickBall.h<0.6&&dist<4.5){
-    const pull=26*(1-dist/4.5);
-    flickBall.vx+=(pit.x-flickBall.x)/Math.max(dist,0.1)*pull*h;
-    flickBall.vz+=(pit.z-flickBall.z)/Math.max(dist,0.1)*pull*h;
-    if(dist<1.47){pit.cool=1.4;flickBall.held=0.6;flickBall.heldKind='pit';
-     flickBall.x=pit.x;flickBall.z=pit.z;flickBall.vx=flickBall.vz=flickBall.vy=0;
-     showBanner('PIT CANNON — INCOMING!','','#ff2a6d',1100);sfx.drop();}}}
-  if(FL.saucer){const sc=FL.saucer;sc.cool=Math.max(0,sc.cool-h);
-   const dist=Math.hypot(flickBall.x-sc.x,flickBall.z-sc.z);
-   if(sc.cool<=0&&flickBall.h<0.8&&dist<4.7){
-    const pull=30*(1-dist/4.7);
-    flickBall.vx+=(sc.x-flickBall.x)/Math.max(dist,0.1)*pull*h;
-    flickBall.vz+=(sc.z-flickBall.z)/Math.max(dist,0.1)*pull*h;
-    if(dist<1.05&&Math.hypot(flickBall.vx,flickBall.vz)<24){
-     sc.cool=2;flickBall.held=0.9;flickBall.heldKind='saucer';
-     flickBall.x=sc.x;flickBall.z=sc.z;flickBall.vx=flickBall.vz=flickBall.vy=0;
-     flickScore(2000,'FOOT SAUCER!');sfx.trick();drawHUD();}}}
-  for(const g of FL.gems){if(!g.taken&&
-    Math.hypot(flickBall.x-g.x,flickBall.z-g.z,flickBall.h+1-g.h)<2.6){
-   g.taken=true;g.mesh.visible=false;flickScore(g.air?500:250,g.air?'AIR GEM':'GEM');
-   sfx.trick();drawHUD();}}
-  for(const L of FL.letters){if(!L.taken&&
-    Math.hypot(flickBall.x-L.x,flickBall.z-L.z,flickBall.h+1-2.4)<3.0){
-   L.taken=true;L.mesh.visible=false;L.panel.visible=false;G.lettersGot=(G.lettersGot||0)+1;
-   flickScore(750,'LETTER '+L.ch+'!');
-   if(G.lettersGot>=5){G.lettersGot=0;G.mult=Math.min(5,G.mult+1);
-    flickScore(5000,'GOALS SET! x'+G.mult);
-    FL.letters.forEach(x=>{x.taken=false;x.mesh.visible=true;x.panel.visible=true;});}
-   sfx.trick();drawHUD();}}
-  // keeper + posts + goal capture
-  if(flickBall.h<3.3&&circleHit(flickBall,FL.keeperX,150.1,0.55,6,0.75,3)){
-   flickBall.vx+=FL.keeperVx*0.7;flickScore(50,'SAVED BY THE KEEPER!');sfx.bumper();drawHUD();}
-  for(const sx of[-1,1])if(flickBall.h<4)
-   circleHit(flickBall,sx*5,149.5,-0.2,8,0.7,2);
-  if(Math.abs(flickBall.x)<4.35&&flickBall.z>149.8&&flickBall.z<155.7&&flickBall.h<3.2){
-   G.goals++;G.goalStreak++;
-   flickScore(5000+1000*Math.min(5,G.goalStreak-1),'GOOOAL!');
-   if(G.goalStreak%3===0)G.mult=Math.min(5,G.mult+1);
-   flickBall.held=1.6;flickBall.heldKind='goal';
-   flickBall.x=0;flickBall.z=152.7;flickBall.vx=flickBall.vz=flickBall.vy=0;
-   sfx.trick();drawHUD();}
-  // orbs: physics, ball contact, socket magnet/capture, drain respawn
-  for(let i=0;i<FL.orbs.length;i++){const o=FL.orbs[i];
-   if(o.captured)continue;
-   if(o.respawn>0){o.respawn-=h;
-    if(o.respawn<=0){o.x=o.nestX;o.z=o.nestZ;o.h=0.3;o.vx=o.vz=o.vy=0;o.nested=true;o.mesh.visible=true;}
-    continue;}
-   if(!o.nested)stepFlickBody(o,h,false);
-   const bd=Math.hypot(flickBall.x-o.x,flickBall.z-o.z);
-   if(bd<1.7&&Math.abs(flickBall.h-o.h)<1.5){
-    if(o.nested){o.nested=false;flickScore(100,'ORB RELEASED!');sfx.trick();}
-    const nx=(o.x-flickBall.x)/Math.max(bd,0.1),nz=(o.z-flickBall.z)/Math.max(bd,0.1);
-    const push=Math.max(8,Math.hypot(flickBall.vx,flickBall.vz)*0.75);
-    o.vx=nx*push+flickBall.vx*0.35;o.vz=nz*push+flickBall.vz*0.35;o.vy=Math.max(o.vy,5);
-    flickBall.vx*=0.72;flickBall.vz*=0.72;}
-   const sock=FL.sockets[i];
-   if(sock&&!sock.filled&&!o.nested){
-    const dist=Math.hypot(o.x-sock.x,o.z-sock.z);
-    if(dist<12&&o.h<2.2){const pull=95*(1-dist/12);
-     o.vx+=(sock.x-o.x)/Math.max(dist,0.1)*pull*h;
-     o.vz+=(sock.z-o.z)/Math.max(dist,0.1)*pull*h;
-     o.vx*=1-1.6*h;o.vz*=1-1.6*h;}
-    if(dist<3.2&&o.h<2.2){
-     sock.filled=true;o.captured=true;o.mesh.visible=false;
-     sock.beam.visible=false;G.gems++;
-     const seated=new THREE.Mesh(new THREE.SphereGeometry(0.7*FL_S,16,12),
-      new THREE.MeshBasicMaterial({color:sock.color}));
-     seated.position.copy(flPos(sock.x,0.8,sock.z));FL.elements.add(seated);
-     flickScore(3000*G.stage,'SOCKETED!');sfx.trick();drawHUD();
-     if(FL.sockets.every(x=>x.filled)){
-      const bonus=Math.round((10000+G.lives*1000)*d.score);
-      G.score+=bonus;G.stage++;G.lives=Math.min(5,G.lives+1);
-      showBanner('STAGE CLEAR! +'+bonus,FL.themes[(G.stage-1)%4].name+' · Stage '+G.stage,'#ffb02e',2600);
-      sfx.trick();resetFlickyStage(true);placeFlickBall();return;}
-    }}
-   if(o.h<-8||o.z<-30){o.respawn=1.4;o.mesh.visible=false;}
-   o.mesh.position.copy(flPos(o.x,o.h+0.7,o.z));
-   o.mesh.rotation.x+=o.vz*h*0.8;o.mesh.rotation.z-=o.vx*h*0.8;
-  }
-  // giant boot hazard
-  stepFlickBoot(h);
-  tryFlickyBootKick();
-  const dropLine=d.drop!==undefined?d.drop:-15;
-  if(flickBall.h<dropLine||flickBall.z<-70){flickyLose('BALL LOST');placeFlickBall();return;}
- }
- placeFlickBall();
- sack.userData.ball.rotation.x+=flickBall.vz*dt*0.55;
- sack.userData.ball.rotation.z-=flickBall.vx*dt*0.55;
- if(G.score>=G.extraAt){G.extraAt+=50000;if(G.lives<5){G.lives++;
-  showBanner('EXTRA BALL!','','#ffb02e',1400);}}
- if(flMinimap.mesh.visible)drawMinimap();
-}
-function stepFlickBoot(h){
- const b=FL.boot;if(!b)return;
- const d=FLICKY_DIFFS[save.flickyDiff];
- b.t-=h;
- if(b.phase==='idle'){
-  const idleBall=Math.hypot(flickBall.vx,flickBall.vz)<3&&G.state==='play';
-  if(b.t<=0||(idleBall&&b.t<1.6)){
-   b.phase='wind';b.t=clamp(rand(0.55,0.95)-G.stage*0.02,0.4,0.95);b.hitDone=false;
-   b.x=clamp(flickBall.x+flickBall.vx*0.55,-15,15);
-   b.z=clamp(flickBall.z+flickBall.vz*0.55,4,154);
-   b.ring.position.copy(flPos(b.x,0.3,b.z));b.ring.visible=true;
-   b.mesh.visible=true;b.mesh.position.copy(flPos(b.x,26,b.z));
-   showBanner('BOOT INCOMING!','','#ff8a1f',900);sfx.count();}
- }else if(b.phase==='wind'){
-  b.ring.scale.setScalar(1+Math.sin(performance.now()*0.02)*0.12);
-  b.mesh.position.y=flPos(b.x,26*(b.t/0.8),b.z).y;
-  if(b.t<=0){b.phase='stomp';b.t=0.55;
-   b.mesh.position.copy(flPos(b.x,0,b.z));
-   const dist=Math.hypot(flickBall.x-b.x,flickBall.z-b.z);
-   if(dist<3.6&&flickBall.h<3.4){
-    const power=Math.min(50,rand(15,38)+0.6*G.stage)*d.power;
-    const ang=Math.atan2(flickBall.x-b.x,1)+rand(-0.7,0.7);
-    flickBall.vx=Math.sin(ang)*power*0.8;
-    flickBall.vz=-Math.cos(ang)*power; // punted back toward player
-    flickBall.vy=power*rand(0.25,0.7);
-    showBanner('BOOTED!','Save it in the zone','#ff8a1f',1100);sfx.kick(1.6);
-   }else{flickScore(300,'BOOT DODGED!');sfx.trick();drawHUD();}
-   noiseBurst(0.16,0.3,240);}
- }else if(b.phase==='stomp'){
-  if(b.t<=0){b.phase='idle';b.mesh.visible=false;b.ring.visible=false;
-   b.t=rand(4.2,10.7)*d.boot/Math.max(1,G.stage*0.32);}
- }
-}
-// foot contact -> zone-aware kick (toe blasts, inside bends in, heel dinks)
-function tryFlickyBootKick(){
- if(!flickKickable())return;
- placeFlickBall();
- for(const fc of footColliders()){
-  if(fc.pos.distanceTo(sack.position)<0.62&&(fc.vel.y>0.22||fc.vel.z<-0.4)){
-   let zone=null;
-   if(fc.side&&fc.quat){
-    const local=sack.position.clone().sub(fc.pos)
-      .applyQuaternion(fc.quat.clone().invert());
-    zone=classifyFootZone(local,fc.side);
-    if(fc.boot)fc.boot.userData.flashZone(zone);
-   }
-   flickyKick(clamp(0.55+Math.abs(fc.vel.y)*0.30+Math.abs(fc.vel.z)*0.20,0.45,1.8),
-    clamp(fc.vel.x*0.42,-1,1),zone);return;}
- }
- if(FOOT.source==='gaze'&&gazeDownAtSack()>0.72&&
-    (Math.abs(headVel.y)>0.10||Math.abs(headVel.x)>0.16)){
-  // zone from ball offset vs nearest target foot
-  const side=Math.abs(flickBall.x+3)<Math.abs(flickBall.x-3)?'L':'R';
-  const local=new THREE.Vector3(-(flickBall.x-(side==='L'?-1.2:1.2))/5,0,
-    -(flickBall.z-3.5)/5);
-  const zone=classifyFootZone(local,side);
-  targetBoots[side].userData.flashZone(zone);
-  flickyKick(clamp(0.9+Math.abs(headVel.y)*0.7,0.85,1.55),
-   clamp(headVel.x*0.8,-1,1),zone);return;}
- if(mouse.active&&mouse.pos.distanceTo(sack.position)<0.60&&
-    (mouse.vel.y>0.4||mouse.down)){
-  const local=sack.position.clone().sub(mouse.pos)
-    .applyQuaternion(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,Math.PI,0)).invert());
-  const zone=classifyFootZone(local,'R');
-  mouseBoot.userData.flashZone(zone);
-  flickyKick(clamp(0.75+Math.abs(mouse.vel.y)*0.24,0.6,1.7),
-   clamp(mouse.vel.x*0.35,-1,1),zone);}
-}
-
 // ---------- game state ----------
-const LADDER=['L FOOT','R FOOT','L KNEE','R KNEE','HEADER','L FOOT','R KNEE','R FOOT','L KNEE','HEADER','L FOOT','R FOOT'];
 const G={
   state:'menu',mode:null,cfg:MODES[1],score:0,combo:0,hits:0,drops:0,streak:0,bestStreak:0,
   timeLeft:0,rung:0,ball:1,lanes:[false,false,false,false],lives:3,alt:0,dist:0,lines:0,
@@ -1657,30 +938,23 @@ const G={
 };
 const sackPos=V3(0,1.25,-0.9),sackVel=V3(),sackSpin=V3(2,3,1);
 let pinPos={x:0.45,z:-0.8},pinVel={x:0,z:0}; // pinball local coords
-function ladderCall(){return LADDER[Math.min(G.rung,LADDER.length-1)];}
-
 function startMode(id){
   audioInit();
   G.mode=id;G.cfg=modeById(id);G.state='serve';G.score=0;G.combo=0;G.hits=0;G.drops=0;G.streak=0;
-  G.bestStreak=0;G.rung=0;G.ball=1;G.lanes=[false,false,false,false];G.lives=id==='flicky'?4:3;G.lettersGot=0;G.chain=0;
+  G.bestStreak=0;G.rung=0;G.ball=1;G.lanes=[false,false,false,false];G.lives=3;
   G.alt=0;G.dist=0;G.lines=0;G.zone='TREETOPS';G.coinsRun=0;G.perfects=0;
-  G.stage=1;G.goals=0;G.goalStreak=0;G.gems=0;G.mult=1;G.saveT=0;G.clutch=0;G.kicks=0;G.extraAt=50000;
-  G.timeLeft=id==='timed'?60:0;G.lastSurface=null;G.sameCount=0;
-  menu.mesh.visible=false;sack.visible=true;pin.visible=(id==='pinball');flick.visible=(id==='flicky');arena.visible=(id!=='flicky');
-  if(flMinimap)flMinimap.mesh.visible=(id==='flicky');
-  if(id==='flicky'){scene.fog=new THREE.FogExp2(FL.themes[0].fog,0.020);drawSoccerBall();}
-  else{scene.fog=new THREE.Fog((ENVS[save.env]||ENVS.park).fog,20,48);redrawSackSkin();}
-  targetRing.visible=(id==='practice');
+  G.lastSurface=null;G.sameCount=0;
+  menu.mesh.visible=false;sack.visible=true;pin.visible=(id==='pinball');arena.visible=true;
+  scene.fog=new THREE.Fog((ENVS[save.env]||ENVS.park).fog,20,48);redrawSackSkin();
+  targetRing.visible=false;
   clearExtras();
   if(G.cfg.hoops)for(let i=0;i<3;i++)spawnHoop(i);
-  if(G.cfg.group==='hero'||id==='freestyle')for(let i=0;i<4;i++)spawnOrb(i);
+  if(G.cfg.group==='classic')for(let i=0;i<4;i++)spawnOrb(i);
   if(['climb','dash','walk'].includes(id))for(let i=0;i<5;i++)spawnGate(-2.2-i*1.55);
   if(id==='pinball')servePinball();
-  else if(id==='flicky')resetFlickyStage(false);
   else serveSack(1.1);
   showBanner(G.cfg.name,
     id==='pinball'?'Triggers flip · squeeze nudges · kick it mid-play':
-    id==='flicky'?FLICKY_DIFFS[save.flickyDiff].name+' · kick only in the glowing zone':
     G.cfg.desc+' — boots up!', G.cfg.color,1700);
   sfx.serve();drawHUD();syncDOM();
 }
@@ -1704,8 +978,7 @@ function endRun(reason){
   sfx.over();drawHUD();syncDOM();
 }
 function toMenu(){
-  G.state='menu';G.mode=null;menu.mesh.visible=true;sack.visible=false;pin.visible=false;flick.visible=false;arena.visible=true;
-  if(flMinimap)flMinimap.mesh.visible=false;
+  G.state='menu';G.mode=null;menu.mesh.visible=true;sack.visible=false;pin.visible=false;arena.visible=true;
   scene.fog=new THREE.Fog((ENVS[save.env]||ENVS.park).fog,20,48);redrawSackSkin();targetRing.visible=false;clearExtras();
   sackPos.set(0,1.25,-0.9);sackVel.set(0,0,0);
   drawMenu();drawHUD();syncDOM();
@@ -1736,30 +1009,18 @@ function registerHit(surface,zone){ // surface 'L FOOT' etc; zone TOE/INSTEP/INS
   if(G.sameCount===5){pts+=50;trick='ONE-FOOT SHOW x5';}
   if(G.apex>2.35){pts+=30;trick='SKY BALL';}
   G.apex=0;
-  if(G.mode==='ladder'){
-    if(surface===ladderCall()){
-      G.rung++;pts+=60;trick='RUNG CLEAR!';
-      if(G.rung>=LADDER.length){addScore(pts,trick);endRun('Ladder conquered');G.lastSurface=surface;return;}
-    }else{pts=5;showBanner('WRONG SURFACE','Called: '+ladderCall(),'#ff5b4a',1000);}
-  }
   if(trick)sfx.trick();
   addScore(pts,trick);
   G.lastSurface=surface;drawHUD();syncDOM();
 }
 function onDrop(){
   sfx.drop();G.drops++;G.combo=0;G.streak=0;G.lastSurface=null;
-  if(G.mode==='practice'){showBanner('PICK IT UP','No fail in practice','#2affd8',900);serveSack(0.7);}
-  else if(G.mode==='timed'){G.timeLeft=Math.max(0,G.timeLeft-5);
-    showBanner('DROP!','-5 seconds','#ff5b4a',1000);
-    if(G.timeLeft<=0)endRun('Time');else serveSack(0.7);}
-  else if(G.mode==='ladder'){G.rung=Math.max(0,G.rung-1);
-    showBanner('DROP!','Back one rung','#ff5b4a',1000);serveSack(0.8);}
-  else if(['climb','dash','walk'].includes(G.mode)){
+  if(['climb','dash','walk'].includes(G.mode)){
     G.lives--;
     if(G.lives<=0)endRun('Out of hearts');
     else{showBanner('DROP!','Hearts '+G.lives,'#ff5b4a',1000);serveSack(0.8);}
   }
-  else{ // classic Hero modes + freestyle: 3 drops
+  else{ // classic modes: 3 drops
     if(G.drops>=3)endRun('Three drops');
     else{showBanner('DROP '+G.drops+'/3','','#ff5b4a',1000);serveSack(0.8);}
   }
@@ -1849,7 +1110,7 @@ function stepSack(dt){
     return;
   }
   if(G.state!=='play')return;
-  const slow=(G.mode==='practice'&&save.slowmo)?0.55:1;
+  const slow=1;
   const steps=3,h=dt*slow/steps;
   for(let s=0;s<steps;s++){
     sackVel.y+=GRAV*(G.cfg?G.cfg.g/950:1)*h;
@@ -1885,7 +1146,7 @@ function stepSack(dt){
       camera.getWorldPosition(_v2);
       if(tryHit(_v2,headVel,0.20,'HEADER',0.95))hit=true;
     }
-    // stall: hold trigger near sack to kill its speed (freestyle flair)
+    // stall: hold trigger near sack to kill its speed
     for(const st of controllers){
       if(st.seen&&st.trigger&&G.mode!=='pinball'){
         bootWorld(st,_v2);
@@ -2022,15 +1283,13 @@ addEventListener('keydown',e=>{
   if(e.code==='ArrowLeft'||e.code==='KeyA')keys.left=true;
   if(e.code==='ArrowRight'||e.code==='KeyD')keys.right=true;
   if(e.code==='Space'){e.preventDefault();
-    if(G.state==='menu')startMode('freestyle');
-    else if(G.mode==='flicky'){flickyKick(1.15,0);}
+    if(G.state==='menu')startMode('normal');
     else if(G.mode==='pinball'){keys.left=keys.right=true;setTimeout(()=>keys.left=keys.right=false,140);}
     else{mouse.vel.set(0,3.2,0);mouse.cool=0;}}
   if(e.code==='Escape'||e.code==='KeyM')toMenu();
   if(e.code==='KeyV'){save.vignette=!save.vignette;persist();drawMenu();syncDOM();}
   const num=['1','2','3','4','5','6','7','8','9'].indexOf(e.key);
   if(num>=0&&G.state==='menu')startMode(MODES[num].id);
-  if(e.code==='KeyF'&&G.state==='menu')startMode('flicky');
   if(e.code==='KeyP'&&G.state==='menu')startMode('pinball');
 });
 addEventListener('keyup',e=>{
@@ -2112,12 +1371,9 @@ function onTrigger(st){
 // ---------- DOM sync ----------
 function syncDOM(){
   const el=$('domHud');if(!el)return;
-  el.textContent=G.state==='menu'?'Pick a mode — 1–9 Hero · F FlickyBall · P Pinball':
+  el.textContent=G.state==='menu'?'Pick a mode — 1–9 Classic · P Sack Pinball':
     `${modeById(G.mode).name} · SCORE ${G.score}`+
-    (G.mode==='flicky'?` · STAGE ${G.stage} · LIVES ${G.lives} · GOALS ${G.goals}`:
-     G.mode==='pinball'?` · BALL ${G.ball}/3`:
-     G.mode==='timed'?` · ${Math.max(0,G.timeLeft).toFixed(0)}s · COMBO x${G.combo}`:
-     G.mode==='ladder'?` · NEXT ${ladderCall()}`:
+    (     G.mode==='pinball'?` · BALL ${G.ball}/3`:
      G.mode==='climb'?` · ALT ${G.alt.toFixed(0)}m ${G.zone}`:
      ` · COMBO x${G.combo} · DROPS ${G.drops}/3`);
   document.querySelectorAll('[data-mode]').forEach(b=>{
@@ -2131,10 +1387,7 @@ function syncDOM(){
 $('menuBtn').addEventListener('click',toMenu);
 $('vigBtn').addEventListener('click',()=>{save.vignette=!save.vignette;persist();drawMenu();syncDOM();
   $('vigBtn').textContent='Vignette '+(save.vignette?'ON':'OFF');});
-$('slowBtn').addEventListener('click',()=>{save.slowmo=!save.slowmo;persist();
-  $('slowBtn').textContent='Practice slow-mo '+(save.slowmo?'ON':'OFF');});
 $('vigBtn').textContent='Vignette '+(save.vignette?'ON':'OFF');
-$('slowBtn').textContent='Practice slow-mo '+(save.slowmo?'ON':'OFF');
 
 // ---------- main loop ----------
 const headPrev=V3(),headVel=V3();let headInit=false;
@@ -2181,13 +1434,7 @@ function animate(now){
   }
   G.stallT=Math.max(0,G.stallT-dt);
   if(G.state==='over'){G.overT-=dt;if(G.overT<=0)toMenu();}
-  if(G.mode==='timed'&&G.state==='play'){
-    G.timeLeft-=dt;
-    if(G.timeLeft<=10&&Math.ceil(G.timeLeft)!==Math.ceil(G.timeLeft+dt))sfx.count();
-    if(G.timeLeft<=0){G.timeLeft=0;endRun('Time');}
-  }
-  if(G.mode==='flicky'&&(G.state==='play'||G.state==='serve'))stepFlicky(dt);
-  else if(G.mode==='pinball'&&(G.state==='play'||G.state==='serve'))stepPinball(dt);
+  if(G.mode==='pinball'&&(G.state==='play'||G.state==='serve'))stepPinball(dt);
   else if(G.state==='play'||G.state==='serve')stepSack(dt);
   else{sack.position.copy(sackPos);
     sackPos.y=1.25+Math.sin(t*2.2)*0.07;sack.position.copy(sackPos);
@@ -2204,7 +1451,6 @@ function animate(now){
     if(o.userData.bob!==undefined)o.position.y+=Math.sin(t*1.6+o.userData.bob)*0.0016;});
    const ff=envGroup.userData.fireflies;
    if(ff){ff.position.y=Math.sin(t*0.7)*0.14;ff.material.opacity=0.65+Math.sin(t*2.6)*0.3;}}
-  lanternL.intensity=0.45+Math.sin(t*11)*0.07;lanternR.intensity=0.4+Math.cos(t*9.3)*0.06;
   if(banner.mesh.visible&&now>bannerUntil)banner.mesh.visible=false;
   // comfort vignette: on = gentle always, stronger with head speed
   const targetOp=save.vignette&&renderer.xr.isPresenting
@@ -2231,85 +1477,11 @@ applyEnv();redrawSackSkin();sack.visible=false;drawMenu();drawHUD();syncDOM();ch
 renderer.setAnimationLoop(animate);
 setTimeout(()=>{const b=$('boot');if(b)b.style.display='none';},600);
 // test hooks (headless verification)
-window.__HSVR={G,MODES,FOOT_ZONES,classifyFootZone,tryHit,boots,targetBoots,FLICKY_DIFFS,save,FOOT,calibrateFeet,footColliders,stepFootInference,gazeDownAtSack,setHeadVel(x,y,z){headVel.set(x,y,z);},camera,startMode,toMenu,serveSack,registerHit,sackPos,sackVel,
-  flickBall,flickyKick,FL,FL_S,buildFlickStage,drawMenu,setMenuPage(p){menuPage=p;drawMenu();},THREE,renderer,
+window.__HSVR={G,MODES,FOOT_ZONES,classifyFootZone,tryHit,boots,targetBoots,save,FOOT,calibrateFeet,footColliders,stepFootInference,gazeDownAtSack,setHeadVel(x,y,z){headVel.set(x,y,z);},camera,startMode,toMenu,serveSack,registerHit,sackPos,sackVel,
+  drawMenu,setMenuPage(p){menuPage=p;drawMenu();},THREE,renderer,
   kick(){mouse.pos.set(sackPos.x,Math.max(0.2,sackPos.y-0.15),sackPos.z);
     mouse.prev.copy(mouse.pos);mouse.vel.set(0,3,0);mouse.active=true;mouse.cool=0;}};
 
 </script>
-<!-- FDG-PWA:BODY:START -->
-<div id="fdg-install" hidden>
-  <button id="fdg-install-btn" type="button">Install app</button>
-  <button id="fdg-install-x" type="button" aria-label="Dismiss install prompt">&times;</button>
-</div>
-<div id="fdg-install-ios" hidden>To install: tap <b>Share</b> &#8599; then <b>Add to Home Screen</b>.
-  <button id="fdg-install-ios-x" type="button" aria-label="Close">&times;</button>
-</div>
-<style>
-#fdg-install{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));
-  bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;
-  display:flex;align-items:stretch;gap:0;font-family:system-ui,sans-serif}
-#fdg-install[hidden],#fdg-install-ios[hidden]{display:none!important}
-#fdg-install-btn{background:#0a2e1a;color:#39ff88;border:1px solid #39ff88;
-  border-radius:999px 0 0 999px;padding:10px 8px 10px 16px;font-size:14px;font-weight:700;
-  letter-spacing:.04em;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.55)}
-#fdg-install-x{background:#0a2e1a;color:#9fd8b4;border:1px solid #39ff88;border-left:none;
-  border-radius:0 999px 999px 0;padding:10px 12px 10px 4px;font-size:16px;cursor:pointer;
-  box-shadow:0 4px 18px rgba(0,0,0,.55)}
-#fdg-install-ios{position:fixed;left:50%;transform:translateX(-50%);
-  bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:88vw;
-  background:#0a2e1a;color:#e8f5e9;border:1px solid #39ff88;border-radius:14px;
-  padding:14px 18px;font-family:system-ui,sans-serif;font-size:15px;line-height:1.45;
-  box-shadow:0 6px 24px rgba(0,0,0,.6);text-align:center}
-#fdg-install-ios-x{background:none;border:none;color:#9fd8b4;font-size:18px;cursor:pointer;
-  margin-left:8px;vertical-align:middle}
-</style>
-<script>
-(function(){
-  'use strict';
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function(){
-      navigator.serviceWorker.register('sw.js').catch(function(){});
-    });
-  }
-  var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
-    || window.navigator.standalone === true;
-  if (standalone) return;                       // already installed: no pill, ever
-  var KEY = 'fdg-install-dismissed:' + location.pathname;
-  try { if (sessionStorage.getItem(KEY)) return; } catch(e){}
-  var wrap = document.getElementById('fdg-install');
-  var btn = document.getElementById('fdg-install-btn');
-  var iosBox = document.getElementById('fdg-install-ios');
-  var deferred = null;
-  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  function show(){ wrap.hidden = false; }
-  function hide(){ wrap.hidden = true; iosBox.hidden = true; }
-  window.addEventListener('beforeinstallprompt', function(e){
-    e.preventDefault(); deferred = e; show();
-  });
-  window.addEventListener('appinstalled', function(){ deferred = null; hide(); });
-  if (isIOS) show();                            // iOS has no beforeinstallprompt
-  btn.addEventListener('click', function(){
-    if (deferred) {
-      deferred.prompt();
-      deferred.userChoice.then(function(c){
-        if (c && c.outcome === 'accepted') hide();
-        deferred = null;
-      }).catch(function(){ deferred = null; });
-    } else if (isIOS) {
-      iosBox.hidden = false;
-    }
-  });
-  document.getElementById('fdg-install-x').addEventListener('click', function(){
-    hide();
-    try { sessionStorage.setItem(KEY, '1'); } catch(e){}
-  });
-  document.getElementById('fdg-install-ios-x').addEventListener('click', function(){
-    iosBox.hidden = true;
-  });
-})();
-</script>
-<!-- FDG-PWA:BODY:END -->
 </body>
 </html>

@@ -1,7 +1,7 @@
 {
-  "name": "Hacky Sack Hero VR",
-  "short_name": "Hacky VR",
-  "description": "FOOT-FIRST standing WebXR: 13 Hacky Sack Hero modes + FlickyBall. Look down, hands behind back; ankle controllers, low-blob or gaze+shift kicks.",
+  "name": "Hacky Sack Hero 3D VR \u2014 Ultimate Edition",
+  "short_name": "Hacky VR Ultimate",
+  "description": "The same Hacky Sack Hero 3D, transformed for standing foot-first VR: 9 Classic modes, Sky Climb, Side Dash, Trail Walk, Sack Pinball, 8 worlds. Look down, hands behind back.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
