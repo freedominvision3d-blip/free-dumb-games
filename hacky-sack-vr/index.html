@@ -36,15 +36,6 @@ button:disabled{opacity:.45;cursor:default}
 #help{text-align:center;font-size:13px;color:#a8d8bc;font-weight:600}
 @media(max-height:500px){#help{display:none}}
 </style>
-<!-- FDG-PWA:HEAD:START -->
-<link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#04120c">
-<link rel="apple-touch-icon" href="icon-192.png">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Hacky VR">
-<!-- FDG-PWA:HEAD:END -->
 </head>
 <body>
 <div id="boot"><h1>HACKY SACK HERO <span style="color:#2affd8">VR</span></h1><p>Loading the bayou…</p></div>
@@ -152,20 +143,22 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.xr.enabled=true;
 renderer.xr.setReferenceSpaceType('local-floor');
+renderer.xr.setFramebufferScaleFactor(1);
 renderer.shadowMap.enabled=false;
 if(THREE.SRGBColorSpace!==undefined)renderer.outputColorSpace=THREE.SRGBColorSpace;else renderer.outputEncoding=THREE.sRGBEncoding;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.15;
+renderer.toneMappingExposure=1.25;
 document.body.appendChild(renderer.domElement);
 
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x04120c);
-scene.fog=new THREE.FogExp2(0x061a10,0.055);
+scene.background=new THREE.Color(0x0b3320);
+scene.fog=new THREE.FogExp2(0x0a2a1a,0.032);
 const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,0.05,120);
 const rig=new THREE.Group();scene.add(rig);rig.add(camera);
 camera.position.set(0,1.65,0.6); // fallback eye; XR overrides via rig
 
-scene.add(new THREE.HemisphereLight(0x9fd8ff,0x0a2412,0.55));
+scene.add(new THREE.HemisphereLight(0x9fd8ff,0x14351c,0.75));
+scene.add(new THREE.AmbientLight(0x88ffcc,0.16));
 const moon=new THREE.DirectionalLight(0xcfe6ff,1.1);moon.position.set(-6,10,-8);scene.add(moon);
 const lanternL=new THREE.PointLight(0xff9a2a,1.25,9,1.6);lanternL.position.set(-1.9,1.7,-1.6);scene.add(lanternL);
 const lanternR=new THREE.PointLight(0xff7a1a,1.0,9,1.6);lanternR.position.set(1.9,1.5,-1.4);scene.add(lanternR);
@@ -203,6 +196,13 @@ const arena=new THREE.Group();scene.add(arena);
   for(let i=0;i<8;i++){const a=i/8*Math.PI*2;
     dock.add(cyl(0.07,0.09,0.7,0x33200f,Math.cos(a)*2.3,-0.35,Math.sin(a)*2.3));}
   arena.add(dock);
+}
+{ // spawn diagnostics: bright floor grid + beacon so first VR frame is never black/empty
+  const grid=new THREE.GridHelper(4.6,12,0xffd23f,0x2affd8);
+  grid.position.y=0.03;grid.material.transparent=true;grid.material.opacity=0.55;arena.add(grid);
+  const beacon=new THREE.Mesh(new THREE.CylinderGeometry(0.05,0.05,3.2,10),
+    new THREE.MeshBasicMaterial({color:0xffd23f,transparent:true,opacity:0.45}));
+  beacon.position.set(1.35,1.6,-2.6);arena.add(beacon);
 }
 function cypress(x,z,s=1){
   const t=new THREE.Group();t.position.set(x,-0.4,z);t.scale.setScalar(s);
@@ -321,7 +321,7 @@ for(let i=0;i<2;i++){
 }
 
 // comfort vignette: dark ring parented to camera
-const vignette=new THREE.Mesh(new THREE.RingGeometry(0.55,1.6,40),
+const vignette=new THREE.Mesh(new THREE.RingGeometry(0.85,2.4,40),
   new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0,side:THREE.DoubleSide,depthTest:false}));
 vignette.position.z=-0.9;vignette.renderOrder=99;camera.add(vignette);
 
@@ -334,9 +334,9 @@ function makePanel(w,h,cw,ch){
   return{cv,g:cv.getContext('2d'),tex,mesh};
 }
 const hud=makePanel(1.5,0.42,1024,288);
-hud.mesh.position.set(0,2.15,-2.4);scene.add(hud.mesh);
+hud.mesh.position.set(0,2.2,-2.1);scene.add(hud.mesh);
 const menu=makePanel(1.7,1.55,1024,936);
-menu.mesh.position.set(0,1.55,-2.3);scene.add(menu.mesh);
+menu.mesh.position.set(0,1.55,-1.95);scene.add(menu.mesh);
 const banner=makePanel(2.0,0.5,1024,256);
 banner.mesh.position.set(0,1.45,-2.0);banner.mesh.visible=false;scene.add(banner.mesh);
 let bannerUntil=0;
@@ -764,29 +764,42 @@ async function checkXR(){
   if(xrSupported){btn.disabled=false;note.textContent='Quest detected. Stand up, clear your space, tap ENTER VR.';}
   else{btn.disabled=true;note.textContent='Immersive VR not available in this browser — preview mode below. On Quest, use the Meta Quest Browser.';}
 }
+let xrRefType='local-floor',recenterFrames=0;
 $('vrBtn').addEventListener('click',async()=>{
   audioInit();
   if(!xrSupported)return;
+  const note=$('vrNote');
   try{
+    // NOTE: do NOT request 'layers'/'bounded-floor' — Three r128 presents via
+    // XRWebGLLayer baseLayer only; granting layers on Quest = black headset.
     const session=await navigator.xr.requestSession('immersive-vr',{
-      optionalFeatures:['local-floor','bounded-floor','hand-tracking','layers']});
+      optionalFeatures:['local-floor','hand-tracking']});
+    // Probe reference space BEFORE setSession: r128 has no fallback, and a
+    // rejected requestReferenceSpace inside setSession leaves a presenting
+    // session with isPresenting=false -> black. Fall back to 'local' + rig lift.
+    try{await session.requestReferenceSpace('local-floor');xrRefType='local-floor';}
+    catch(e){xrRefType='local';}
+    renderer.xr.setReferenceSpaceType(xrRefType);
     await renderer.xr.setSession(session);
+    note.textContent='In VR ('+xrRefType+'). If black: exit, recenter guardian, retry.';
   }catch(e){
-    // retry minimal
-    try{const s=await navigator.xr.requestSession('immersive-vr');await renderer.xr.setSession(s);}
-    catch(e2){$('vrNote').textContent='VR session failed: '+e2.message;}
+    note.textContent='VR session failed: '+e.message+' — try again standing in your boundary.';
   }
 });
 renderer.xr.addEventListener('sessionstart',()=>{
   document.body.classList.add('in-vr');audioInit();
-  // standing: rig at origin, local-floor gives real floor height
-  rig.position.set(0,0,0.35);
+  camera.position.set(0,0,0);camera.rotation.set(0,0,0);
+  vignette.material.opacity=0;
+  // local-floor: real floor at y=0. local fallback: origin at head, lift rig.
+  rig.position.set(0,xrRefType==='local'?1.65:0,0.35);
+  rig.rotation.set(0,0,0);
+  recenterFrames=12; // auto-face menu to wherever Joshua is looking
   mouseBoot.visible=false;
-  showBanner('STAND TALL','Pick a mode with your trigger','#2affd8',2200);
+  showBanner('STAND TALL','Pick a mode with your trigger','#2affd8',2600);
 });
 renderer.xr.addEventListener('sessionend',()=>{
   document.body.classList.remove('in-vr');
-  rig.position.set(0,0,0);camera.position.set(0,1.65,0.6);
+  rig.position.set(0,0,0);rig.rotation.set(0,0,0);camera.position.set(0,1.65,0.6);
   checkXR();
 });
 
@@ -849,6 +862,15 @@ function animate(now){
   camera.getWorldPosition(_v);
   if(headInit&&dt>0)headVel.copy(_v).sub(headPrev).divideScalar(dt).clampLength(0,5);
   headPrev.copy(_v);headInit=true;
+  if(recenterFrames>0&&renderer.xr.isPresenting){
+    recenterFrames--;
+    if(recenterFrames===0){
+      camera.getWorldDirection(_v2);
+      const yaw=Math.atan2(-_v2.x,-_v2.z);
+      rig.rotation.y=-yaw; // menu (-z world) now faces the player
+      headInit=false;
+    }
+  }
   // mouse boot
   mouse.cool=Math.max(0,mouse.cool-dt);
   if(!renderer.xr.isPresenting){
@@ -887,7 +909,7 @@ function animate(now){
   if(banner.mesh.visible&&now>bannerUntil)banner.mesh.visible=false;
   // comfort vignette: on = gentle always, stronger with head speed
   const targetOp=save.vignette&&renderer.xr.isPresenting
-    ?clamp(0.28+headVel.length()*0.22,0.28,0.82):0;
+    ?clamp(0.12+headVel.length()*0.10,0.12,0.45):0;
   vignette.material.opacity+=(targetOp-vignette.material.opacity)*Math.min(1,dt*6);
   hudT-=dt;if(hudT<=0){hudT=0.25;if(G.state!=='menu')drawHUD();syncDOM();}
   renderer.render(scene,camera);
@@ -905,79 +927,5 @@ window.__HSVR={G,startMode,toMenu,serveSack,registerHit,sackPos,sackVel,THREE,re
     mouse.prev.copy(mouse.pos);mouse.vel.set(0,3,0);mouse.active=true;mouse.cool=0;}};
 
 </script>
-<!-- FDG-PWA:BODY:START -->
-<div id="fdg-install" hidden>
-  <button id="fdg-install-btn" type="button">Install app</button>
-  <button id="fdg-install-x" type="button" aria-label="Dismiss install prompt">&times;</button>
-</div>
-<div id="fdg-install-ios" hidden>To install: tap <b>Share</b> &#8599; then <b>Add to Home Screen</b>.
-  <button id="fdg-install-ios-x" type="button" aria-label="Close">&times;</button>
-</div>
-<style>
-#fdg-install{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));
-  bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;
-  display:flex;align-items:stretch;gap:0;font-family:system-ui,sans-serif}
-#fdg-install[hidden],#fdg-install-ios[hidden]{display:none!important}
-#fdg-install-btn{background:#0a2e1a;color:#39ff88;border:1px solid #39ff88;
-  border-radius:999px 0 0 999px;padding:10px 8px 10px 16px;font-size:14px;font-weight:700;
-  letter-spacing:.04em;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.55)}
-#fdg-install-x{background:#0a2e1a;color:#9fd8b4;border:1px solid #39ff88;border-left:none;
-  border-radius:0 999px 999px 0;padding:10px 12px 10px 4px;font-size:16px;cursor:pointer;
-  box-shadow:0 4px 18px rgba(0,0,0,.55)}
-#fdg-install-ios{position:fixed;left:50%;transform:translateX(-50%);
-  bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:88vw;
-  background:#0a2e1a;color:#e8f5e9;border:1px solid #39ff88;border-radius:14px;
-  padding:14px 18px;font-family:system-ui,sans-serif;font-size:15px;line-height:1.45;
-  box-shadow:0 6px 24px rgba(0,0,0,.6);text-align:center}
-#fdg-install-ios-x{background:none;border:none;color:#9fd8b4;font-size:18px;cursor:pointer;
-  margin-left:8px;vertical-align:middle}
-</style>
-<script>
-(function(){
-  'use strict';
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function(){
-      navigator.serviceWorker.register('sw.js').catch(function(){});
-    });
-  }
-  var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
-    || window.navigator.standalone === true;
-  if (standalone) return;                       // already installed: no pill, ever
-  var KEY = 'fdg-install-dismissed:' + location.pathname;
-  try { if (sessionStorage.getItem(KEY)) return; } catch(e){}
-  var wrap = document.getElementById('fdg-install');
-  var btn = document.getElementById('fdg-install-btn');
-  var iosBox = document.getElementById('fdg-install-ios');
-  var deferred = null;
-  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  function show(){ wrap.hidden = false; }
-  function hide(){ wrap.hidden = true; iosBox.hidden = true; }
-  window.addEventListener('beforeinstallprompt', function(e){
-    e.preventDefault(); deferred = e; show();
-  });
-  window.addEventListener('appinstalled', function(){ deferred = null; hide(); });
-  if (isIOS) show();                            // iOS has no beforeinstallprompt
-  btn.addEventListener('click', function(){
-    if (deferred) {
-      deferred.prompt();
-      deferred.userChoice.then(function(c){
-        if (c && c.outcome === 'accepted') hide();
-        deferred = null;
-      }).catch(function(){ deferred = null; });
-    } else if (isIOS) {
-      iosBox.hidden = false;
-    }
-  });
-  document.getElementById('fdg-install-x').addEventListener('click', function(){
-    hide();
-    try { sessionStorage.setItem(KEY, '1'); } catch(e){}
-  });
-  document.getElementById('fdg-install-ios-x').addEventListener('click', function(){
-    iosBox.hidden = true;
-  });
-})();
-</script>
-<!-- FDG-PWA:BODY:END -->
 </body>
 </html>
