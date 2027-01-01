@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#04120c">
-<title>Hacky Sack Hero VR — Bayou Roomscale</title>
+<title>Hacky Sack Hero VR — 13 Modes + FlickyBall</title>
 <style>
 :root{--bg:#04120c;--gold:#ffd23f;--teal:#2affd8;--ink:#eafff2}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
@@ -36,6 +36,15 @@ button:disabled{opacity:.45;cursor:default}
 #help{text-align:center;font-size:13px;color:#a8d8bc;font-weight:600}
 @media(max-height:500px){#help{display:none}}
 </style>
+<!-- FDG-PWA:HEAD:START -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#04120c">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hacky VR">
+<!-- FDG-PWA:HEAD:END -->
 </head>
 <body>
 <div id="boot"><h1>HACKY SACK HERO <span style="color:#2affd8">VR</span></h1><p>Loading the bayou…</p></div>
@@ -46,20 +55,14 @@ button:disabled{opacity:.45;cursor:default}
 <div id="ui">
   <div class="row"><button id="vrBtn" disabled>ENTER VR — STANDING</button></div>
   <div id="vrNote">Checking for WebXR…</div>
-  <div class="row">
-    <button data-mode="freestyle">Freestyle</button>
-    <button data-mode="ladder">Trick Ladder</button>
-    <button data-mode="pinball">Sack Pinball VR</button>
-    <button data-mode="timed">Timed Combo</button>
-    <button data-mode="practice">Practice</button>
-  </div>
+  <div class="row" id="modeRow" style="max-height:118px;overflow-y:auto"></div>
   <div class="row">
     <button class="small" id="menuBtn">Menu (M)</button>
     <button class="small" id="vigBtn">Vignette</button>
     <button class="small" id="slowBtn">Practice slow-mo</button>
   </div>
-  <div id="help">VR: controllers are your boots · squeeze = knee pad · head the sack · hold trigger near sack = stall ·
-  Pinball: triggers flip, squeeze nudges · Preview: move mouse/touch = boot, Space = kick, ←/→ flippers</div>
+  <div id="help">VR FOOT-FIRST: look down, hands behind back · strap controllers at ankles for true feet, or gaze+weight-shift kicks · menu: gaze-dwell or trigger ·
+  Pinball: triggers flip, squeeze nudges, kick sack mid-play · FlickyBall: kick only in glowing zone, Space = kick · Preview: mouse/touch = boot, Space = kick, ←/→ flippers, 1–9/F/P modes</div>
 </div>
 <script>
 /**
@@ -79,10 +82,27 @@ const $=id=>document.getElementById(id);
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const V3=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z);
 const rand=(a,b)=>a+Math.random()*(b-a);
+// ---- Hacky Sack Hero v8 catalogs (direct port) ----
+const SKINS={classic:{name:'Classic',price:0,cols:['#f093fb','#f5576c','#667eea','#f2f2f2','#43e97b','#ffb020']},
+ rainbow:{name:'Rainbow',price:150,cols:['#ff3b3b','#ff9f1c','#ffe74c','#2ee26b','#2e86ff','#9b5de5']},
+ fire:{name:'Fire',price:250,cols:['#ff4500','#ffd700','#ff6347','#8f1d00','#ffb020','#fff3b0']},
+ galaxy:{name:'Galaxy',price:400,cols:['#3b1a8c','#9370db','#00ced1','#12082e','#e0b0ff','#2ee2c8']},
+ plasma:{name:'Plasma',price:450,cols:['#00f2fe','#4facfe','#fa709a','#0d2a8f','#2affd8','#ffffff']},
+ gold:{name:'Gold',price:600,cols:['#fee140','#f9a825','#fff3b0','#8a5a00','#ffd23f','#ffffff']}};
+const OBJECTS={sack:{name:'Sack',price:0,scale:1,rest:.62,hit:1},keys:{name:'Car Keys',price:250,scale:.9,rest:.3,hit:1.05},
+ rubix:{name:'Rubix Cube',price:300,scale:1.08,rest:.78,hit:.95},tp:{name:'Toilet Paper',price:200,scale:1.15,rest:.45,hit:1.1},
+ banana:{name:'Banana',price:350,scale:1.05,rest:.35,hit:1},phone:{name:'Smartphone',price:400,scale:1,rest:.2,hit:.95}};
+const ENVS={bayou:{name:'Bayou Night',bg:0x0b3320,fog:0x0a2a1a},park:{name:'Twilight Park',bg:0x2a1a4d,fog:0x352a6e},
+ space:{name:'Deep Space',bg:0x070714,fog:0x1a1434},underwater:{name:'Coral Deep',bg:0x063a5c,fog:0x0a3a5c},
+ sunset:{name:'Golden Shore',bg:0x4d1a3a,fog:0x7a3a7a},neon:{name:'Neon City',bg:0x12082e,fog:0x2a0a4d},
+ forest:{name:'Moonlit Forest',bg:0x0a2a18,fog:0x14351c},desert:{name:'Dune Sea',bg:0x3a2410,fog:0x6b4423},
+ aurora:{name:'Aurora Lake',bg:0x0a2438,fog:0x144d3a}};
+function applyEnv(){const e=ENVS[save.env]||ENVS.bayou;scene.background.setHex(e.bg);scene.fog.color.setHex(e.fog);}
+
 
 // ---------- save ----------
 const SAVE_KEY='hsvr.v1';
-let save={best:{},vignette:true,sound:true,slowmo:false};
+let save={best:{},vignette:true,sound:true,slowmo:false,coins:0,xp:0,skin:'classic',object:'sack',env:'bayou',owned:{},flickyDiff:1,footMode:'auto',cal:{headY:1.65,footZ:-0.62,stance:0.24}};
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY));if(s)save={...save,...s};}catch(e){}
 function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
 
@@ -253,7 +273,7 @@ const SACK_R=0.085;
 const sack=new THREE.Group();
 {
   const cv=document.createElement('canvas');cv.width=cv.height=256;const g=cv.getContext('2d');
-  const cols=['#e81f3a','#ffb020','#123a8f','#f2f2f2','#0d7a3e','#7a1fd0'];
+  const cols=(SKINS[save.skin]||SKINS.classic).cols; sack.userData.skinCanvas=cv; sack.userData.skinCtx=g;
   for(let i=0;i<6;i++){g.fillStyle=cols[i];g.beginPath();
     g.moveTo(128,128);g.arc(128,128,180,i*Math.PI/3,(i+1)*Math.PI/3);g.fill();}
   g.strokeStyle='#111';g.lineWidth=5;
@@ -268,6 +288,18 @@ const sack=new THREE.Group();
   const glow=new THREE.PointLight(0xffd23f,0.55,1.6,2);sack.add(glow);
 }
 scene.add(sack);
+function redrawSackSkin(){const cv=sack.userData.skinCanvas,g=sack.userData.skinCtx;if(!g)return;
+ const cols=(SKINS[save.skin]||SKINS.classic).cols;
+ for(let i=0;i<6;i++){g.fillStyle=cols[i%cols.length];g.beginPath();g.moveTo(128,128);
+  g.arc(128,128,180,i*Math.PI/3,(i+1)*Math.PI/3);g.fill();}
+ g.strokeStyle='#111';g.lineWidth=5;
+ for(let i=0;i<6;i++){g.beginPath();g.moveTo(128,128);
+  g.lineTo(128+180*Math.cos(i*Math.PI/3),128+180*Math.sin(i*Math.PI/3));g.stroke();}
+ g.fillStyle='#111';g.beginPath();g.arc(128,128,26,0,7);g.fill();
+ g.fillStyle='#ffd23f';g.font='bold 30px sans-serif';g.textAlign='center';g.fillText('43',128,139);
+ sack.userData.ball.material.map.needsUpdate=true;
+ const o=OBJECTS[save.object]||OBJECTS.sack;sack.userData.ball.scale.set(o.scale,o.scale*0.88,o.scale);}
+
 // landing shadow blob + target ring (practice / readability)
 const blob=new THREE.Mesh(new THREE.CircleGeometry(0.16,24),
   new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:0.45}));
@@ -300,7 +332,109 @@ const boots={L:makeBoot('L'),R:makeBoot('R')};
 boots.L.position.set(-0.28,0.35,-0.55);boots.R.position.set(0.28,0.35,-0.55);
 scene.add(boots.L,boots.R);
 // fallback virtual boot follows mouse/touch
+
 const mouseBoot=makeBoot('R');mouseBoot.visible=false;scene.add(mouseBoot);
+// ---- FOOT-FIRST input: real-life stance, look down, hands behind back ----
+// Quest has NO foot tracking. Loopholes, in priority order (auto):
+//  ankle  = controllers strapped/held at ankles (true tracked feet)
+//  lowblob= hand-tracking/controller blobs in the low zone read as feet
+//  gaze   = hands behind back: calibrated foot targets + look-down +
+//           weight-shift/head-bob inference kicks the falling sack
+//  hands  = old controller-boots fallback
+const FOOT={source:'gaze',cool:0,lastFoot:'R',dwell:0,dwellItem:null,calMsg:'',
+ targets:{L:V3(-0.24,0.10,-0.62),R:V3(0.24,0.10,-0.62)},rings:{}};
+for(const side of['L','R']){
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(0.19,0.018,8,36),
+  new THREE.MeshBasicMaterial({color:side==='L'?0x2affd8:0xffb020,transparent:true,opacity:0.85}));
+ ring.rotation.x=Math.PI/2;ring.position.copy(FOOT.targets[side]);ring.position.y=0.025;
+ scene.add(ring);FOOT.rings[side]=ring;
+ const toe=box(0.11,0.03,0.30,side==='L'?0x0d4d8f:0x8f1d2e,
+  FOOT.targets[side].x,0.035,FOOT.targets[side].z+0.03);scene.add(toe);
+ FOOT.rings[side+'toe']=toe;
+}
+function calibrateFeet(){
+ camera.getWorldPosition(_v);
+ save.cal.headY=clamp(_v.y,1.2,2.1);
+ save.cal.footZ=-0.62;save.cal.stance=0.24;persist();
+ FOOT.targets.L.set(-save.cal.stance,0.10,save.cal.footZ);
+ FOOT.targets.R.set(save.cal.stance,0.10,save.cal.footZ);
+ for(const side of['L','R']){FOOT.rings[side].position.set(FOOT.targets[side].x,0.025,FOOT.targets[side].z);
+  FOOT.rings[side+'toe'].position.set(FOOT.targets[side].x,0.035,FOOT.targets[side].z+0.03);}
+ FOOT.calMsg='Calibrated · head '+save.cal.headY.toFixed(2)+'m · feet low, look down';
+ showBanner('CALIBRATED','Feet low · hands behind back · look down','#2affd8',1800);
+}
+function handsBehindBack(){
+ const seen=controllers.filter(c=>c.seen);
+ if(!seen.length)return true;
+ camera.getWorldPosition(_v2);
+ return seen.every(c=>{bootWorld(c,_v);return _v.z>_v2.z+0.10||(_v.y<0.95&&_v.z>_v2.z-0.05);});
+}
+function gazeDownAtSack(){
+ camera.getWorldPosition(_v);camera.getWorldDirection(_v2);
+ const toSack=sackPos.clone().sub(_v).normalize();
+ return _v2.dot(toSack); // >0.72 looking at sack, usually pitched down
+}
+function footColliders(){
+ const out=[],mode=save.footMode;
+ const seen=controllers.filter(c=>c.seen);
+ const ankle=seen.filter(c=>{bootWorld(c,_v);return _v.y<0.78;});
+ const low=seen.filter(c=>{bootWorld(c,_v);return _v.y<1.02;});
+ const useAnkle=(mode==='ankle'||mode==='auto')&&ankle.length;
+ const useLow=!useAnkle&&(mode==='lowblob'||mode==='auto')&&low.length&&!handsBehindBack();
+ if(useAnkle||useLow){
+  FOOT.source=useAnkle?'ankle':'lowblob';
+  for(const st of(useAnkle?ankle:low)){
+   bootWorld(st,_v);const side=st.hand==='left'?'L':'R';
+   const raised=_v.y>0.48;
+   out.push({pos:_v.clone(),vel:st.vel.clone(),radius:useAnkle?0.21:0.19,
+    surface:side+(raised?' KNEE':' FOOT'),st});
+   FOOT.targets[side].set(_v.x,0.10,_v.z);
+  }
+  return out;
+ }
+ if(mode==='hands'||(mode==='auto'&&seen.length&&!handsBehindBack())){
+  FOOT.source='hands';
+  for(const st of seen){bootWorld(st,_v);const side=st.hand==='left'?'L':'R';
+   out.push({pos:_v.clone(),vel:st.vel.clone(),radius:0.19,
+    surface:side+(st.squeeze?' KNEE':' FOOT'),st,squeeze:st.squeeze});}
+  return out;
+ }
+ FOOT.source='gaze';return out; // inference handled in stepFootInference
+}
+function stepFootInference(dt){
+ if(FOOT.source!=='gaze'||G.state!=='play'||G.mode==='pinball')return;
+ FOOT.cool=Math.max(0,FOOT.cool-dt);
+ if(FOOT.cool>0||sackVel.y>-0.25)return;
+ // sack must be falling into the low foot zone in front of the player
+ if(sackPos.y>0.82||sackPos.z<-1.25||sackPos.z>0.05)return;
+ const side=Math.abs(sackPos.x-FOOT.targets.L.x)<Math.abs(sackPos.x-FOOT.targets.R.x)?'L':'R';
+ const target=FOOT.targets[side];
+ if(Math.hypot(sackPos.x-target.x,sackPos.z-target.z)>0.58)return;
+ const looking=gazeDownAtSack();
+ const bob=Math.abs(headVel.y),shift=Math.abs(headVel.x);
+ const intent=(looking>0.70&&(bob>0.10||shift>0.16))||looking>0.92;
+ if(!intent)return;
+ FOOT.cool=0.34;FOOT.lastFoot=side;
+ const power=clamp(0.85+bob*0.9+shift*0.6,0.85,1.55);
+ const vel=V3(headVel.x*0.7,2.0*power,-0.25);
+ tryHit(V3(target.x,Math.max(0.16,sackPos.y-0.10),target.z),vel,0.24,side+' FOOT',0.92);
+ // visual step: ring/toe pop
+ FOOT.rings[side].scale.setScalar(1.35);
+ setTimeout(()=>FOOT.rings[side].scale.setScalar(1),140);
+}
+function gazeMenuDwell(dt){
+ if(G.state!=='menu'||!renderer.xr.isPresenting)return;
+ camera.getWorldPosition(_v);camera.getWorldDirection(_v2);
+ raycaster.set(_v,_v2);
+ const hit=raycaster.intersectObject(menu.mesh)[0];
+ let item=null;
+ if(hit&&hit.uv){const cx=hit.uv.x*1024,cy=(1-hit.uv.y)*936;
+  item=menuItems.find(m=>cx>=m.x&&cx<=m.x+m.w&&cy>=m.y&&cy<=m.y+m.h);}
+ if(item&&item===FOOT.dwellItem){FOOT.dwell+=dt;
+  if(FOOT.dwell>1.05){FOOT.dwell=0;FOOT.dwellItem=null;sfx.serve();item.action();}}
+ else{FOOT.dwellItem=item;FOOT.dwell=0;}
+}
+
 
 const controllers=[];
 for(let i=0;i<2;i++){
@@ -352,67 +486,158 @@ function showBanner(text,sub='',color='#ffd23f',ms=1400){
 function roundRect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);
   g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
 
+// ---- Mode catalog: Hacky Sack Hero v8 (13) + VR training + FlickyBall v2.1 ----
+// g/hit/tap are the exact v8 numbers, scaled into VR metres in stepSack/tryHit.
 const MODES=[
- {id:'freestyle',name:'FREESTYLE',desc:'Endless juggle. 3 drops ends the run.'},
- {id:'ladder',name:'TRICK LADDER',desc:'Hit the called surface, climb the ladder.'},
- {id:'pinball',name:'SACK PINBALL VR',desc:'Triggers = flippers. Light H-A-C-K.'},
- {id:'timed',name:'TIMED COMBO',desc:'60 seconds. Combo multiplies. Drop = -5s.'},
- {id:'practice',name:'PRACTICE',desc:'Slow-mo, target ring, no fail. Find the feel.'},
+ {id:'beginner',name:'BEGINNER',group:'hero',desc:'Heavy sack, huge hit zone',g:800,hit:150,tap:190,color:'#43e97b'},
+ {id:'normal',name:'NORMAL',group:'hero',desc:'The classic juggle',g:950,hit:130,tap:185,color:'#4facfe'},
+ {id:'expert',name:'EXPERT',group:'hero',desc:'Lighter, tighter, quicker',g:1100,hit:108,tap:180,color:'#fa709a'},
+ {id:'master',name:'MASTER',group:'hero',desc:'Precision matters',g:1250,hit:90,tap:175,color:'#f5576c'},
+ {id:'impossible',name:'IMPOSSIBLE',group:'hero',desc:'Tiny zone. Good luck',g:1400,hit:76,tap:170,color:'#a06bff'},
+ {id:'antigravity',name:'ANTI-GRAVITY',group:'hero',desc:'Moon-low float',g:380,hit:120,tap:260,color:'#00f2fe'},
+ {id:'speeddemon',name:'SPEED DEMON',group:'hero',desc:'Heavy gravity, fast rhythm',g:1650,hit:100,tap:170,color:'#fee140'},
+ {id:'chaos',name:'CHAOS',group:'hero',desc:'Wind gusts, wobbly hits',g:1000,hit:112,tap:185,wind:260,jitter:.12,color:'#f093fb'},
+ {id:'hoopmode',name:'HOOP MODE',group:'hero',desc:'Thread floating hoops',g:850,hit:125,tap:200,hoops:true,color:'#43e97b'},
+ {id:'climb',name:'SKY CLIMB',group:'mini',desc:'Treetops to Orbit',g:900,hit:140,tap:200,kind:'climb',color:'#4facfe'},
+ {id:'dash',name:'SIDE DASH',group:'mini',desc:'Sprint the gates',g:900,hit:140,tap:195,kind:'dash',color:'#fa709a'},
+ {id:'walk',name:'TRAIL WALK',group:'mini',desc:'Through every line',g:850,hit:140,tap:190,kind:'walk',color:'#43e97b'},
+ {id:'pinball',name:'SACK PINBALL',group:'mini',desc:'Plunger, flippers, H-A-C-K',g:640,hit:135,tap:275,kind:'pinball',color:'#f093fb'},
+ {id:'freestyle',name:'FREESTYLE',group:'mini',desc:'VR endless, 3 drops',g:900,hit:135,tap:190,color:'#2affd8'},
+ {id:'ladder',name:'TRICK LADDER',group:'mini',desc:'Hit the called surface',g:900,hit:135,tap:190,color:'#ffb020'},
+ {id:'timed',name:'TIMED COMBO',group:'mini',desc:'60s, drop = -5s',g:950,hit:130,tap:190,color:'#ff5b4a'},
+ {id:'practice',name:'PRACTICE',group:'mini',desc:'Slow-mo, no fail',g:800,hit:150,tap:190,color:'#a8d8bc'},
+ {id:'flicky',name:'FLICKYBALL',group:'flicky',desc:'Kick zone · clutch saves',g:950,hit:130,tap:200,kind:'flicky',color:'#b6ff2e'},
 ];
-let menuItems=[]; // {x,y,w,h,action,label} in canvas px
+const modeById=id=>MODES.find(m=>m.id===id)||MODES[1];
+const FLICKY_DIFFS=[
+ {name:'ROOKIE',boot:1.5,pits:-1,save:14,power:.85,score:.8,keeper:.7,spd:.82},
+ {name:'PRO',boot:.85,pits:0,save:9,power:1,score:1,keeper:1,spd:1},
+ {name:'LEGEND',boot:.6,pits:2,save:5,power:1.15,score:1.5,keeper:1.3,spd:1.12}];
+let menuPage='hero',menuItems=[];
+function menuBtn(g,x,y,w,h,label,sub,color,action,big){
+ g.fillStyle='rgba(10,52,30,0.96)';roundRect(g,x,y,w,h,22);g.fill();
+ g.strokeStyle=color;g.lineWidth=4;roundRect(g,x,y,w,h,22);g.stroke();
+ g.textAlign='center';g.fillStyle='#ffffff';
+ g.font='900 '+(big?54:(label.length>11?31:38))+'px system-ui,sans-serif';g.fillText(label,x+w/2,y+(big?66:48));
+ if(sub){g.fillStyle='#a8d8bc';g.font='600 '+(sub.length>26?18:sub.length>20?22:26)+'px system-ui,sans-serif';g.fillText(sub,x+w/2,y+h-20);}
+ menuItems.push({x,y,w,h,action,label});
+}
 function drawMenu(){
-  const g=menu.g;g.clearRect(0,0,1024,936);menuItems=[];
-  g.fillStyle='rgba(3,22,13,0.92)';roundRect(g,8,8,1008,920,44);g.fill();
-  g.strokeStyle='#ffb020';g.lineWidth=7;roundRect(g,8,8,1008,920,44);g.stroke();
-  g.textAlign='center';g.fillStyle='#ffd23f';g.font='900 86px system-ui,sans-serif';
-  g.fillText('HACKY SACK HERO',512,112);
-  g.fillStyle='#2affd8';g.font='900 58px system-ui,sans-serif';g.fillText('V R',512,178);
-  g.fillStyle='#cfe8d8';g.font='600 34px system-ui,sans-serif';
-  g.font='600 31px system-ui,sans-serif';g.fillText('Standing · boots = controllers · squeeze = knee',512,228);
-  MODES.forEach((m,i)=>{
-    const y=262+i*112,best=save.best[m.id];
-    g.fillStyle='rgba(10,52,30,0.95)';roundRect(g,72,y,880,96,26);g.fill();
-    g.strokeStyle=i%2?'#2affd8':'#ffb020';g.lineWidth=4;roundRect(g,72,y,880,96,26);g.stroke();
-    g.textAlign='left';g.fillStyle='#ffffff';g.font='900 50px system-ui,sans-serif';
-    g.fillText(m.name,112,y+62);
-    g.textAlign='right';g.fillStyle='#ffd23f';g.font='800 40px system-ui,sans-serif';
-    g.fillText(best?('BEST '+best):'',920,y+60);
-    g.textAlign='left';g.fillStyle='#a8d8bc';g.font='600 30px system-ui,sans-serif';
-    // desc under name would crowd; put right side small if no best overlap — keep inside:
-    menuItems.push({x:72,y,w:880,h:96,action:()=>startMode(m.id),label:m.name});
+ const g=menu.g;g.clearRect(0,0,1024,936);menuItems=[];
+ g.fillStyle='rgba(3,22,13,0.94)';roundRect(g,8,8,1008,920,44);g.fill();
+ g.strokeStyle='#ffb020';g.lineWidth=7;roundRect(g,8,8,1008,920,44);g.stroke();
+ g.textAlign='center';g.fillStyle='#ffd23f';g.font='900 72px system-ui,sans-serif';
+ g.fillText('HACKY SACK HERO VR',512,92);
+ g.fillStyle='#2affd8';g.font='700 30px system-ui,sans-serif';
+ g.font='700 27px system-ui,sans-serif';g.fillText('13 Hero modes · FlickyBall · FOOT-FIRST standing play',512,138);
+ g.fillStyle='#ffe9b0';g.font='800 30px system-ui,sans-serif';
+ g.fillText('COINS '+save.coins+'   ·   XP '+save.xp+'   ·   '+(SKINS[save.skin]?.name||'')+' '+(OBJECTS[save.object]?.name||''),512,178);
+ const tabs=[['hero','HERO 13'],['mini','MINI + VR'],['flicky','FLICKYBALL'],['foot','FOOT MODE'],['style','STYLE']];
+ tabs.forEach(([id,label],i)=>{
+  const x=40+i*192;g.fillStyle=menuPage===id?'#ffb020':'rgba(40,30,8,0.95)';
+  roundRect(g,x,198,182,58,18);g.fill();
+  g.fillStyle=menuPage===id?'#1c1200':'#ffe9b0';g.font='900 32px system-ui,sans-serif';
+  g.font='900 27px system-ui,sans-serif';g.fillText(label,x+91,238);menuItems.push({x,y:198,w:182,h:58,label,action:()=>{menuPage=id;drawMenu();}});
+ });
+ if(menuPage==='hero'||menuPage==='mini'){
+  const list=MODES.filter(m=>m.group===menuPage);
+  list.forEach((m,i)=>{
+   const col=i%3,row=(i/3)|0,x=56+col*312,y=282+row*150;
+   const best=save.best[m.id];
+   menuBtn(g,x,y,296,132,m.name,(best?'BEST '+best+' · ':'')+m.desc,m.color,()=>startMode(m.id));
   });
-  // toggles row
-  const ty=262+5*112+8;
-  const toggles=[
-    {label:'Vignette '+(save.vignette?'ON':'OFF'),fn:()=>{save.vignette=!save.vignette;persist();drawMenu();}},
-    {label:'Sound '+(save.sound?'ON':'OFF'),fn:()=>{save.sound=!save.sound;persist();if(master)master.gain.value=save.sound?0.9:0;drawMenu();}},
-  ];
-  toggles.forEach((t,i)=>{
-    const x=72+i*452;g.fillStyle='rgba(40,30,8,0.95)';roundRect(g,x,ty,428,64,20);g.fill();
-    g.strokeStyle='#8a6a20';g.lineWidth=3;roundRect(g,x,ty,428,64,20);g.stroke();
-    g.textAlign='center';g.fillStyle='#ffe9b0';g.font='800 36px system-ui,sans-serif';
-    g.fillText(t.label,x+214,ty+44);
-    menuItems.push({x,y:ty,w:428,h:64,action:t.fn,label:t.label});
+  g.fillStyle='#a8d8bc';g.font='600 28px system-ui,sans-serif';
+  g.fillText(menuPage==='hero'?'Exact v8 gravity / hit-zone / pop per mode. 3 drops ends a classic run.':
+   'Sky Climb · Side Dash · Trail Walk · Sack Pinball + VR training modes.',512,782);
+ }else if(menuPage==='flicky'){
+  const d=FLICKY_DIFFS[save.flickyDiff];
+  menuBtn(g,156,292,712,150,'PLAY FLICKYBALL','Stage run · best '+(save.best.flicky||0),'#b6ff2e',()=>startMode('flicky'),true);
+  FLICKY_DIFFS.forEach((dd,i)=>{
+   menuBtn(g,56+i*312,478,296,118,dd.name,'save '+dd.save+'s · keeper x'+dd.keeper,
+    save.flickyDiff===i?'#ffd23f':'#2affd8',()=>{save.flickyDiff=i;persist();drawMenu();});
   });
-  menu.tex.needsUpdate=true;
+  g.fillStyle='#eafff2';g.font='700 32px system-ui,sans-serif';
+  g.fillText('Only the glowing KICK ZONE is yours.',512,662);
+  g.fillStyle='#a8d8bc';g.font='600 29px system-ui,sans-serif';
+  g.fillText('Swing a boot through the ball to blast it up-table.',512,706);
+  g.fillText('Beat the keeper, thread hoops, socket gems, clutch-save the lip!',512,746);
+ }else if(menuPage==='foot'){
+  const opts=[['auto','AUTO','ankle>blob>gaze'],
+   ['ankle','ANKLE','controllers at ankles'],
+   ['lowblob','LOW BLOB','low blobs = feet'],
+   ['gaze','GAZE+SHIFT','hands back, look down'],
+   ['hands','HANDS','controller-boots']];
+  opts.forEach(([id,label,sub],i)=>{
+   const x=56+(i%3)*312,y=292+((i/3)|0)*150;
+   menuBtn(g,x,y,296,132,label,sub,save.footMode===id?'#ffd23f':'#2affd8',
+    ()=>{save.footMode=id;persist();drawMenu();});
+  });
+  menuBtn(g,212,612,600,104,'CALIBRATE STANDING','stand tall, feet shoulder-width, look down','#b6ff2e',
+   ()=>{calibrateFeet();drawMenu();});
+  g.fillStyle='#eafff2';g.font='700 30px system-ui,sans-serif';
+  g.fillText('Real-life play: focus down at your feet. Hands out of play.',512,756);
+  g.fillStyle='#a8d8bc';g.font='600 27px system-ui,sans-serif';
+  g.fillText('Quest cannot track feet — ankle controllers are the true-foot loophole.',512,794);
+ }else{ // style: skins / objects / envs / toggles, coin prices from v8
+  g.textAlign='left';g.fillStyle='#ffd23f';g.font='900 34px system-ui,sans-serif';g.fillText('SACK SKIN',56,300);
+  Object.entries(SKINS).forEach(([id,sk],i)=>{
+   const x=56+(i%3)*312,y=318+((i/3)|0)*104,owned=!sk.price||save.owned['skin_'+id];
+   menuBtn(g,x,y,296,88,sk.name,save.skin===id?'EQUIPPED':owned?'tap to equip':sk.price+' coins',
+    save.skin===id?'#ffd23f':'#2affd8',()=>buyEquip('skin',id,sk.price));
+  });
+  g.fillStyle='#ffd23f';g.fillText('OBJECT',56,568);
+  Object.entries(OBJECTS).forEach(([id,o],i)=>{
+   const x=56+(i%3)*312,y=586+((i/3)|0)*104,owned=!o.price||save.owned['object_'+id];
+   menuBtn(g,x,y,296,88,o.name,save.object===id?'EQUIPPED':owned?'tap to equip':o.price+' coins',
+    save.object===id?'#ffd23f':'#f093fb',()=>buyEquip('object',id,o.price));
+  });
+ }
+ const ty=824;
+ const toggles=[
+  {label:'Vignette '+(save.vignette?'ON':'OFF'),fn:()=>{save.vignette=!save.vignette;persist();drawMenu();}},
+  {label:'Sound '+(save.sound?'ON':'OFF'),fn:()=>{save.sound=!save.sound;persist();if(master)master.gain.value=save.sound?0.9:0;drawMenu();}},
+  {label:'World: '+(ENVS[save.env]?.name||'Bayou'),fn:()=>{const ks=Object.keys(ENVS);
+    save.env=ks[(ks.indexOf(save.env)+1)%ks.length];persist();applyEnv();drawMenu();}},
+ ];
+ toggles.forEach((t,i)=>{
+  const x=56+i*312;g.fillStyle='rgba(40,30,8,0.95)';roundRect(g,x,ty,296,62,18);g.fill();
+  g.strokeStyle='#8a6a20';g.lineWidth=3;roundRect(g,x,ty,296,62,18);g.stroke();
+  g.textAlign='center';g.fillStyle='#ffe9b0';g.font='800 29px system-ui,sans-serif';
+  g.fillText(t.label,x+148,ty+42);menuItems.push({x,y:ty,w:296,h:62,action:t.fn,label:t.label});
+ });
+ menu.tex.needsUpdate=true;
+}
+function buyEquip(kind,id,price){
+ const key=kind+'_'+id;
+ if(price&&!save.owned[key]){
+  if(save.coins<price){showBanner('NEED '+price+' COINS','You have '+save.coins,'#ff5b4a',1300);return;}
+  save.coins-=price;save.owned[key]=true;sfx.trick();
+ }
+ save[kind]=id;persist();redrawSackSkin();drawMenu();
+ showBanner((kind==='skin'?SKINS[id]:OBJECTS[id]).name,'Equipped','#2affd8',900);
 }
 function drawHUD(){
-  const g=hud.g;g.clearRect(0,0,1024,288);
-  if(G.state==='menu'){hud.tex.needsUpdate=true;return;}
-  g.fillStyle='rgba(2,18,10,0.78)';roundRect(g,60,30,904,228,36);g.fill();
-  g.strokeStyle='#2affd8';g.lineWidth=5;roundRect(g,60,30,904,228,36);g.stroke();
-  g.textAlign='center';
-  g.fillStyle='#ffd23f';g.font='900 96px system-ui,sans-serif';
-  g.fillText(String(G.score),512,138);
-  g.fillStyle='#ffffff';g.font='800 44px system-ui,sans-serif';
-  let line='';
-  if(G.mode==='freestyle')line=`COMBO x${G.combo}   ·   DROPS ${G.drops}/3   ·   HITS ${G.hits}`;
-  else if(G.mode==='timed')line=`TIME ${Math.max(0,G.timeLeft).toFixed(0)}s   ·   COMBO x${G.combo}`;
-  else if(G.mode==='ladder')line=`NEXT: ${ladderCall()}   ·   RUNG ${G.rung+1}/${LADDER.length}`;
-  else if(G.mode==='pinball')line=`BALL ${G.ball}/3   ·   HACK ${'HACK'.split('').map((c,i)=>G.lanes[i]?c:'·').join(' ')}`;
-  else line=`PRACTICE   ·   HITS ${G.hits}   ·   BEST STREAK ${G.bestStreak}`;
-  g.fillText(line,512,208);
-  hud.tex.needsUpdate=true;
+ const g=hud.g;g.clearRect(0,0,1024,288);
+ if(G.state==='menu'){hud.tex.needsUpdate=true;return;}
+ g.fillStyle='rgba(2,18,10,0.80)';roundRect(g,40,24,944,240,36);g.fill();
+ g.strokeStyle=modeById(G.mode).color;g.lineWidth=5;roundRect(g,40,24,944,240,36);g.stroke();
+ g.textAlign='center';g.fillStyle='#ffd23f';g.font='900 88px system-ui,sans-serif';
+ g.fillText(String(G.score),512,124);
+ g.fillStyle='#ffffff';g.font='800 40px system-ui,sans-serif';
+ let line='';
+ if(G.mode==='flicky')line=`STAGE ${G.stage} · LIVES ${G.lives} · GOALS ${G.goals} · GEMS ${G.gems}/4`+(G.saveT>0?` · SAVE ${Math.ceil(G.saveT)}`:'');
+ else if(G.mode==='pinball')line=`BALL ${G.ball}/3 · HACK ${'HACK'.split('').map((c,i)=>G.lanes[i]?c:'·').join(' ')} · kick it mid-play!`;
+ else if(G.mode==='timed')line=`TIME ${Math.max(0,G.timeLeft).toFixed(0)}s · COMBO x${G.combo}`;
+ else if(G.mode==='ladder')line=`NEXT: ${ladderCall()} · RUNG ${G.rung+1}/${LADDER.length}`;
+ else if(G.mode==='climb')line=`ALT ${G.alt.toFixed(0)}m · ${G.zone} · COMBO x${G.combo}`;
+ else if(G.mode==='dash')line=`DIST ${G.dist.toFixed(0)}m · HEARTS ${G.lives} · COMBO x${G.combo}`;
+ else if(G.mode==='walk')line=`LINES ${G.lines} · HEARTS ${G.lives} · COMBO x${G.combo}`;
+ else if(G.mode==='practice')line=`PRACTICE · HITS ${G.hits} · BEST STREAK ${G.bestStreak}`;
+ else line=`${modeById(G.mode).name} · COMBO x${G.combo} · DROPS ${G.drops}/3 · COINS +${G.coinsRun}`;
+ g.fillText(line,512,196);
+ g.fillStyle='#8fd8b8';g.font='700 27px system-ui,sans-serif';
+ g.fillText('FOOT: '+FOOT.source.toUpperCase()+' ('+save.footMode+')',512,240);
+ hud.tex.needsUpdate=true;
 }
 
 // ---------- Sack Pinball VR table ----------
@@ -459,11 +684,298 @@ const PIN={w:1.15,l:2.0,tilt:0.30,bumpers:[],lanes:[],flippers:{}};
   arch.position.set(0,0.05,-PIN.l/2+0.05);pin.add(arch);
 }
 
+
+// ---------- Hero extras: hoops, coin orbs, climb/dash/walk gates ----------
+const extras=new THREE.Group();scene.add(extras);
+const hoops=[],orbs=[],gates=[];
+function clearExtras(){while(extras.children.length)extras.remove(extras.children[0]);
+ hoops.length=orbs.length=gates.length=0;}
+function spawnHoop(i){const ring=new THREE.Mesh(new THREE.TorusGeometry(0.34,0.028,10,40),
+  new THREE.MeshBasicMaterial({color:[0x43e97b,0xffd23f,0x2affd8][i%3]}));
+ ring.position.set(rand(-0.85,0.85),rand(1.25,2.15),-1.55);extras.add(ring);
+ hoops.push({mesh:ring,prevZ:0});}
+function spawnOrb(i){const o=sph(0.075,0xffd23f,rand(-0.9,0.9),rand(0.8,1.9),-1.1);
+ o.material=new THREE.MeshBasicMaterial({color:0xffd23f});extras.add(o);
+ orbs.push({mesh:o,ph:i*1.7});}
+function spawnGate(z){
+ const kind=G.mode,openX=rand(-0.62,0.62),openW=kind==='walk'?0.78:0.92;
+ const grp=new THREE.Group();grp.position.z=z;
+ if(kind==='climb'){ // branch fork + power-line ring to thread
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(0.42,0.03,10,44),
+   new THREE.MeshBasicMaterial({color:0x4facfe}));
+  ring.position.set(openX,rand(1.35,2.0),0);grp.add(ring);
+  const br=cyl(0.045,0.07,1.6,0x3a2410,openX-0.8,ring.position.y-0.48,0,7);
+  br.rotation.z=1.25;grp.add(br);
+  grp.userData={kind,openX,openY:ring.position.y,openW:0.42};
+ }else{ // dash posts / walk obstacle line with an opening
+  const wallC=kind==='walk'?0x14532a:0x8f1d2e;
+  const leftW=(openX-openW/2)-(-1.35),rightW=1.35-(openX+openW/2);
+  if(leftW>0.05)grp.add(box(leftW,kind==='walk'?1.7:2.1,0.09,wallC,-1.35+leftW/2,1.0,0));
+  if(rightW>0.05)grp.add(box(rightW,kind==='walk'?1.7:2.1,0.09,wallC,1.35-rightW/2,1.0,0));
+  const top=box(openW,0.10,0.09,0xffd23f,openX,kind==='walk'?1.78:2.02,0);grp.add(top);
+  for(let i=0;i<5;i++)grp.add(sph(0.035,0x2affd8,-1.2+i*0.6,2.12,0));
+  grp.userData={kind,openX,openW};
+ }
+ extras.add(grp);gates.push(grp);return grp;
+}
+const CLIMB_ZONES=[[0,'TREETOPS'],[18,'POWER LINES'],[40,'CLOUD LAYER'],[65,'STRATOSPHERE'],[90,'ORBIT']];
+function stepExtras(dt){
+ const t=performance.now()/1000;
+ for(const h of hoops){h.mesh.rotation.y=Math.sin(t*1.4+h.mesh.position.x)*0.35;
+  const dz=sackPos.z-h.mesh.position.z;
+  if(G.state==='play'&&h.prevZ!==0&&Math.sign(dz)!==Math.sign(h.prevZ)){
+   const d=Math.hypot(sackPos.x-h.mesh.position.x,sackPos.y-h.mesh.position.y);
+   if(d<0.34){addScore(150,'HOOP!');G.coinsRun+=3;sfx.trick();
+    h.mesh.position.set(rand(-0.85,0.85),rand(1.25,2.15),-1.55);}
+  }
+  h.prevZ=dz;}
+ for(const o of orbs){o.mesh.position.y+=Math.sin(t*3+o.ph)*0.0016;o.mesh.rotation.y+=dt*4;
+  if(G.state==='play'&&o.mesh.position.distanceTo(sackPos)<0.27){
+   addScore(25,'COIN');G.coinsRun+=5;sfx.trick();
+   o.mesh.position.set(rand(-0.9,0.9),rand(0.8,1.9),-1.1);}}
+ if(!['climb','dash','walk'].includes(G.mode)||G.state!=='play')return;
+ const speed=G.mode==='climb'?0.55:G.mode==='dash'?2.15:1.55;
+ if(G.mode==='climb'){G.alt+=dt*1.15*(0.7+G.combo*0.05);
+  for(const [m,n] of CLIMB_ZONES)if(G.alt>=m)G.zone=n;}
+ else G.dist+=dt*speed*2.2;
+ for(let i=gates.length-1;i>=0;i--){const gt=gates[i],u=gt.userData;
+  const prevZ=gt.position.z;gt.position.z+=speed*dt;
+  const plane=G.mode==='climb'?-1.05:sackPos.z;
+  if(prevZ<plane&&gt.position.z>=plane){
+   let ok;
+   if(G.mode==='climb')ok=Math.hypot(sackPos.x-u.openX,sackPos.y-u.openY)<u.openW+0.12;
+   else ok=Math.abs(sackPos.x-u.openX)<u.openW/2&&sackPos.y>0.32;
+   if(ok){G.lines++;const pts=G.mode==='climb'?80:G.mode==='walk'?120:90;
+     addScore(pts,G.mode==='climb'?'THREADED!':G.mode==='walk'?'LINE CLEAR!':'GATE!');sfx.trick();}
+   else{G.lives--;sfx.drop();showBanner('BLOCKED!','Hearts '+Math.max(0,G.lives),'#ff5b4a',1100);
+     if(G.lives<=0){endRun(G.mode==='climb'?'Stuck in the branches':'Out of hearts');return;}}
+   drawHUD();
+  }
+  if(gt.position.z>0.9){extras.remove(gt);gates.splice(i,1);spawnGate(-6.2);}
+ }
+}
+
+// ---------- FlickyBall VR table (kick zone, keeper, hoops, gems, pads, pits) ----------
+const flick=new THREE.Group();flick.visible=false;scene.add(flick);
+const FL={w:1.7,near:0.42,far:-4.05,kickZ:-1.02,keeper:null,keeperX:0,hoops:[],gems:[],
+ sockets:[],pads:[],pits:[],goalGlow:null,kickGlow:null};
+{
+ flick.position.set(0,0.88,-0.72);flick.rotation.x=0.085; // far end raised, ball rolls to player
+ const bed=box(FL.w,0.06,4.65,0x0a2e4a,0,-0.04,-1.82,0.32);bed.material=new THREE.MeshStandardMaterial({color:0x0a2e4a,roughness:0.85});flick.add(bed);
+ const stripe=box(FL.w,0.012,0.05,0xff2a6d,0,0.005,FL.kickZ);flick.add(stripe);
+ FL.kickGlow=new THREE.Mesh(new THREE.PlaneGeometry(FL.w,FL.near-FL.kickZ),
+  new THREE.MeshBasicMaterial({color:0x4df3ff,transparent:true,opacity:0.20,side:THREE.DoubleSide}));
+ FL.kickGlow.rotation.x=-Math.PI/2;FL.kickGlow.position.set(0,0.006,(FL.near+FL.kickZ)/2);flick.add(FL.kickGlow);
+ const kz=makePanel(1.15,0.24,1024,214); // KICK ZONE label
+ {const g=kz.g;g.fillStyle='rgba(0,20,28,0.55)';g.fillRect(0,0,1024,214);
+  g.fillStyle='#4df3ff';g.font='900 118px system-ui,sans-serif';g.textAlign='center';
+  g.fillText('KICK ZONE',512,148);kz.tex.needsUpdate=true;}
+ kz.mesh.rotation.x=-Math.PI/2;kz.mesh.position.set(0,0.012,-0.28);flick.add(kz.mesh);
+ for(const sx of[-1,1]){ // rails + ramps
+  flick.add(box(0.06,0.16,4.65,0xffb020,sx*(FL.w/2+0.03),0.05,-1.82));
+  const ramp=box(0.30,0.05,1.15,sx<0?0x123a8f:0x8f1d2e,sx*0.63,0.10,-2.55);
+  ramp.rotation.z=sx*-0.30;flick.add(ramp);
+  for(const z of[-0.2,-3.45])flick.add(cyl(0.04,0.04,0.95,0x33200f,sx*0.78,-0.52,z));
+ }
+ // foot pad in kick zone
+ const pad=cyl(0.24,0.27,0.035,0xffb02e,0,0.018,0.08,24);
+ pad.material=new THREE.MeshBasicMaterial({color:0xffb02e});flick.add(pad);FL.footPad=pad;
+ // goal + keeper at far end
+ flick.add(box(1.34,0.08,0.08,0xffffff,0,0.62,FL.far));
+ for(const sx of[-1,1])flick.add(box(0.08,0.62,0.08,0xffffff,sx*0.67,0.31,FL.far));
+ const net=box(1.34,0.62,0.03,0x9fd8ff,0,0.31,FL.far-0.22);
+ net.material=new THREE.MeshBasicMaterial({color:0x9fd8ff,transparent:true,opacity:0.22});flick.add(net);
+ const keeper=new THREE.Group();
+ keeper.add(box(0.34,0.46,0.16,0xffd23f,0,0.30,0));
+ keeper.add(sph(0.13,0xf2c49b,0,0.66,0));
+ keeper.add(box(0.30,0.07,0.20,0xe81f3a,0,0.78,0)); // cap
+ for(const sx of[-1,1]){const arm=box(0.34,0.09,0.09,0xffd23f,sx*0.32,0.42,0);
+  arm.rotation.z=sx*0.5;keeper.add(arm);
+  keeper.add(sph(0.085,0xffffff,sx*0.50,0.52,0));} // gloves
+ keeper.position.set(0,0,FL.far+0.28);flick.add(keeper);FL.keeper=keeper;
+ // hoops
+ [[-0.42,-1.75,0x43e97b],[0.42,-2.45,0xffd23f],[0,-3.15,0x2affd8]].forEach(([x,z,c],i)=>{
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(0.30,0.026,10,40),
+   new THREE.MeshBasicMaterial({color:c}));
+  ring.position.set(x,0.52,z);flick.add(ring);
+  FL.hoops.push({mesh:ring,x,z,lit:false,cool:0,color:c});});
+ // gems + sockets
+ const gemCols=[0xff3b6b,0x35c7ff,0xffd23f,0x3dff9a];
+ gemCols.forEach((c,i)=>{
+  const gem=new THREE.Mesh(new THREE.OctahedronGeometry(0.10),
+   new THREE.MeshBasicMaterial({color:c}));
+  gem.position.set(rand(-0.62,0.62),0.16,-1.45-i*0.62);flick.add(gem);
+  FL.gems.push({mesh:gem,color:c,taken:false});
+  const sock=new THREE.Mesh(new THREE.TorusGeometry(0.10,0.024,8,28),
+   new THREE.MeshBasicMaterial({color:0x223038}));
+  sock.position.set(-0.72+i*0.48,0.78,FL.far+0.05);flick.add(sock);
+  FL.sockets.push({mesh:sock,color:c,filled:false});});
+ // spring pads + pits
+ [[-0.55,-2.05,'out'],[0.55,-2.85,'up'],[-0.30,-3.45,'out']].forEach(([x,z,mode])=>{
+  const m=cyl(0.17,0.19,0.045,mode==='out'?0xff8a1f:0x4df3ff,x,0.025,z,22);
+  m.material=new THREE.MeshBasicMaterial({color:mode==='out'?0xff8a1f:0x4df3ff});
+  flick.add(m);FL.pads.push({x,z,mode,mesh:m,cool:0});});
+ [[0.48,-1.95],[-0.52,-3.05]].forEach(([x,z])=>{
+  const m=cyl(0.19,0.19,0.02,0x050505,x,0.008,z,24);
+  m.material=new THREE.MeshBasicMaterial({color:0x050505});flick.add(m);
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(0.19,0.018,8,32),
+   new THREE.MeshBasicMaterial({color:0xff2a6d}));
+  rim.rotation.x=Math.PI/2;rim.position.set(x,0.02,z);flick.add(rim);
+  FL.pits.push({x,z,cool:0});});
+}
+const flickBall={x:0,z:0.05,h:0.1,vx:0,vz:0,vy:0,cool:0,prevZ:0.05};
+function flickScore(n,label){const d=FLICKY_DIFFS[save.flickyDiff];
+ addScore(Math.round(n*d.score*G.mult),label);}
+function resetFlickyStage(keepScore){
+ FL.hoops.forEach(h=>{h.lit=false;h.mesh.material.color.setHex(h.color);});
+ FL.gems.forEach((g,i)=>{g.taken=false;g.mesh.visible=true;
+  g.mesh.position.set(rand(-0.62,0.62),0.16,-1.45-i*0.62);});
+ FL.sockets.forEach(s=>{s.filled=false;s.mesh.material.color.setHex(0x223038);});
+ G.gems=0;serveFlicky();
+}
+function serveFlicky(){
+ G.state='serve';G.serveT=1.0;G.saveT=0;
+ Object.assign(flickBall,{x:0,z:0.05,h:0.1,vx:0,vz:0,vy:0,cool:0,prevZ:0.05});
+ placeFlickBall();
+}
+function placeFlickBall(){
+ _v.set(flickBall.x,flickBall.h+SACK_R,flickBall.z);
+ flick.localToWorld(_v);sack.position.copy(_v);sackPos.copy(_v);
+}
+function flickyKick(power,aimX){
+ if(flickBall.z<FL.kickZ||flickBall.cool>0)return false; // only kick zone is yours
+ const d=FLICKY_DIFFS[save.flickyDiff],now=performance.now()/1000;
+ const lip=flickBall.z>0.02&&flickBall.h<0.30,fly=flickBall.z>-0.18&&flickBall.h>=0.30;
+ if(G.state==='serve'){G.state='play';G.saveT=d.save;}
+ if(G.state!=='play')return false;
+ flickBall.cool=0.45;
+ const p=clamp(power,0.55,1.7)*d.power;
+ flickBall.vz=-(2.6+2.5*p);flickBall.vy=1.15+1.55*p;
+ flickBall.vx=clamp(aimX*1.5-flickBall.x*0.35,-1.6,1.6);
+ flickBall.h=Math.max(flickBall.h,0.10);
+ G.hits++;G.kicks=(G.kicks||0)+1;
+ if(lip||fly){
+  G.clutch=(now-(G.lastClutch||-99)<8)?G.clutch+1:1;G.lastClutch=now;
+  flickScore((lip?1500:900)*G.clutch,(lip?'CLUTCH SAVE!':'FLY SAVE!')+(G.clutch>1?' x'+G.clutch:''));
+  flickBall.vx*=1.12;flickBall.vz*=1.12;sfx.trick();
+ }else sfx.kick(1.25);
+ drawHUD();syncDOM();return true;
+}
+function flickyLose(why){
+ if(G.saveT>0){showBanner('BALL SAVED!','Kickoff grace','#4df3ff',1300);sfx.trick();serveFlicky();return;}
+ G.lives--;G.mult=1;G.goalStreak=0;sfx.drop();
+ if(G.lives<=0){endRun(why);return;}
+ showBanner(why,'Lives '+G.lives+' · Stage '+G.stage,'#ff5b4a',1400);serveFlicky();
+}
+function stepFlicky(dt){
+ const d=FLICKY_DIFFS[save.flickyDiff],t=performance.now()/1000;
+ FL.keeperX=Math.sin(t*(0.9+G.stage*0.14)*d.keeper)*0.48;
+ FL.keeper.position.x=FL.keeperX;
+ FL.keeper.rotation.z=Math.sin(t*2.1)*0.07;
+ FL.kickGlow.material.opacity=0.15+Math.sin(t*5)*0.07;
+ FL.footPad.scale.setScalar(1+Math.sin(t*5)*0.05);
+ for(const g of FL.gems)if(!g.taken){g.mesh.rotation.y+=dt*3;
+  g.mesh.position.y=0.16+Math.sin(t*3+g.mesh.position.x*4)*0.03;}
+ flickBall.cool=Math.max(0,flickBall.cool-dt);
+ if(G.state==='serve'){G.serveT-=dt;placeFlickBall();
+  // kickoff: boot/mouse contact or Space hook; auto-prompt only
+  tryFlickyBootKick();
+  if(G.serveT<-6)showBanner('KICK OFF!','Swing a boot through it','#b6ff2e',900),G.serveT=0;
+  return;}
+ if(G.state!=='play'){placeFlickBall();return;}
+ G.saveT=Math.max(0,G.saveT-dt);
+ const steps=4,h=dt/steps;
+ for(let s=0;s<steps;s++){
+  flickBall.prevZ=flickBall.z;
+  flickBall.vz+=(1.55+Math.min(8,G.stage)*0.16)*d.spd*h; // rolls back to player
+  flickBall.vy-=7.2*h;
+  flickBall.vx*=1-0.35*h;flickBall.vz*=1-0.10*h;
+  flickBall.x+=flickBall.vx*h;flickBall.z+=flickBall.vz*h;flickBall.h+=flickBall.vy*h;
+  const hw=FL.w/2-SACK_R;
+  if(flickBall.x<-hw){flickBall.x=-hw;flickBall.vx=Math.abs(flickBall.vx)*0.72;}
+  if(flickBall.x>hw){flickBall.x=hw;flickBall.vx=-Math.abs(flickBall.vx)*0.72;}
+  if(flickBall.h<=0){flickBall.h=0;
+   flickBall.vy=Math.abs(flickBall.vy)>0.9?-flickBall.vy*0.55:0;}
+  // hoops
+  for(const hp of FL.hoops){hp.cool=Math.max(0,hp.cool-h);
+   if(hp.cool<=0&&Math.sign(flickBall.prevZ-hp.z)!==Math.sign(flickBall.z-hp.z)&&
+      Math.hypot(flickBall.x-hp.x,flickBall.h+0.09-0.52)<0.34){
+    hp.cool=1;flickScore(500,'HOOP!');
+    if(!hp.lit){hp.lit=true;hp.mesh.material.color.setHex(0xffffff);
+     if(FL.hoops.every(x=>x.lit)){flickScore(4000,'HOOP BONUS!');
+      FL.hoops.forEach(x=>{x.lit=false;x.mesh.material.color.setHex(x.color);});}}
+    sfx.trick();}}
+  // gems -> sockets -> stage clear
+  for(let i=0;i<FL.gems.length;i++){const g=FL.gems[i];
+   if(!g.taken&&Math.hypot(flickBall.x-g.mesh.position.x,flickBall.z-g.mesh.position.z)<0.24&&flickBall.h<0.55){
+    g.taken=true;g.mesh.visible=false;G.gems++;
+    const sock=FL.sockets.find(x=>!x.filled);
+    if(sock){sock.filled=true;sock.mesh.material.color.setHex(sock.color);}
+    flickScore(3000*G.stage,'SOCKETED!');sfx.trick();drawHUD();
+    if(G.gems>=4){const bonus=Math.round((10000+G.lives*1000)*d.score);
+     G.score+=bonus;G.stage++;showBanner('STAGE CLEAR! +'+bonus,'Stage '+G.stage,'#ffb02e',2400);
+     sfx.trick();resetFlickyStage(true);placeFlickBall();return;}
+   }}
+  // spring pads
+  for(const pd of FL.pads){pd.cool=Math.max(0,pd.cool-h);
+   if(pd.cool<=0&&flickBall.h<0.22&&Math.hypot(flickBall.x-pd.x,flickBall.z-pd.z)<0.24){
+    pd.cool=0.8;flickBall.vy=2.6+Math.random()*1.1;
+    if(pd.mode==='out'){flickBall.vz=2.2+Math.random()*1.4;flickBall.vx=rand(-1.1,1.1);
+     showBanner('SPRING PAD!','It launches at you','#ff8a1f',900);}
+    else{flickBall.vz=-2.6-Math.random();showBanner('SPRING PAD!','','#4df3ff',800);}
+    flickScore(150,null);sfx.bumper();}}
+  // pits cannon it back
+  for(const pit of FL.pits){pit.cool=Math.max(0,pit.cool-h);
+   if(pit.cool<=0&&flickBall.h<0.16&&Math.hypot(flickBall.x-pit.x,flickBall.z-pit.z)<0.20){
+    pit.cool=1.2;flickBall.vy=3.1;flickBall.vz=2.7;flickBall.vx=rand(-0.8,0.8);
+    showBanner('PIT CANNON!','Save it in the zone','#ff2a6d',1000);sfx.drop();}}
+  // keeper + goal
+  if(flickBall.z<FL.far+0.42&&flickBall.h<0.62){
+   if(Math.abs(flickBall.x-FL.keeperX)<0.42&&flickBall.vz<0){
+    flickBall.z=FL.far+0.42;flickBall.vz=Math.abs(flickBall.vz)*0.75+0.7;
+    flickBall.vx+=(flickBall.x-FL.keeperX)*2.2;
+    flickScore(50,'SAVED BY THE KEEPER!');sfx.bumper();
+   }else if(flickBall.z<FL.far+0.10&&Math.abs(flickBall.x)<0.64){
+    G.goals++;G.goalStreak++;
+    flickScore(5000+1000*Math.min(5,G.goalStreak-1),'GOOOAL!');
+    if(G.goalStreak%3===0&&G.mult<5)G.mult++;
+    sfx.trick();serveFlicky();placeFlickBall();return;
+   }
+  }
+  if(flickBall.z<FL.far-0.1){flickBall.z=FL.far-0.1;flickBall.vz=Math.abs(flickBall.vz)*0.6;}
+  tryFlickyBootKick();
+  if(flickBall.z>FL.near+0.18){flickyLose('BALL LOST');placeFlickBall();return;}
+ }
+ placeFlickBall();
+ sack.userData.ball.rotation.x+=flickBall.vz*dt*4;
+ sack.userData.ball.rotation.z-=flickBall.vx*dt*4;
+ if(G.score>=G.extraAt){G.extraAt+=50000;if(G.lives<5){G.lives++;
+  showBanner('EXTRA BALL!','','#ffb02e',1400);}}
+}
+function tryFlickyBootKick(){
+ if(flickBall.z<FL.kickZ||flickBall.cool>0)return;
+ placeFlickBall();
+ for(const fc of footColliders()){
+  if(fc.pos.distanceTo(sack.position)<0.50&&(fc.vel.y>0.22||fc.vel.z<-0.4)){
+   flickyKick(clamp(0.65+Math.abs(fc.vel.y)*0.28+Math.abs(fc.vel.z)*0.18,0.6,1.7),
+    clamp(fc.vel.x*0.4,-1,1));return;}
+ }
+ if(FOOT.source==='gaze'&&gazeDownAtSack()>0.72&&
+    (Math.abs(headVel.y)>0.10||Math.abs(headVel.x)>0.16)){
+  flickyKick(clamp(0.95+Math.abs(headVel.y)*0.7,0.9,1.5),clamp(headVel.x*0.8,-1,1));return;}
+ if(mouse.active&&mouse.pos.distanceTo(sack.position)<0.48&&
+    (mouse.vel.y>0.4||mouse.down)){
+  flickyKick(clamp(0.8+Math.abs(mouse.vel.y)*0.22,0.7,1.6),
+   clamp(mouse.vel.x*0.35,-1,1));}
+}
+
 // ---------- game state ----------
 const LADDER=['L FOOT','R FOOT','L KNEE','R KNEE','HEADER','L FOOT','R KNEE','R FOOT','L KNEE','HEADER','L FOOT','R FOOT'];
 const G={
-  state:'menu',mode:null,score:0,combo:0,hits:0,drops:0,streak:0,bestStreak:0,
-  timeLeft:0,rung:0,ball:1,lanes:[false,false,false,false],
+  state:'menu',mode:null,cfg:MODES[1],score:0,combo:0,hits:0,drops:0,streak:0,bestStreak:0,
+  timeLeft:0,rung:0,ball:1,lanes:[false,false,false,false],lives:3,alt:0,dist:0,lines:0,
+  zone:'TREETOPS',coinsRun:0,perfects:0,lastHitDist:9,
+  stage:1,goals:0,goalStreak:0,gems:0,mult:1,saveT:0,clutch:0,lastClutch:-99,kicks:0,extraAt:50000,
   serveT:0,overT:0,lastSurface:null,sameCount:0,apex:0,stallT:0,
 };
 const sackPos=V3(0,1.25,-0.9),sackVel=V3(),sackSpin=V3(2,3,1);
@@ -472,19 +984,29 @@ function ladderCall(){return LADDER[Math.min(G.rung,LADDER.length-1)];}
 
 function startMode(id){
   audioInit();
-  G.mode=id;G.state='serve';G.score=0;G.combo=0;G.hits=0;G.drops=0;G.streak=0;
-  G.bestStreak=0;G.rung=0;G.ball=1;G.lanes=[false,false,false,false];
+  G.mode=id;G.cfg=modeById(id);G.state='serve';G.score=0;G.combo=0;G.hits=0;G.drops=0;G.streak=0;
+  G.bestStreak=0;G.rung=0;G.ball=1;G.lanes=[false,false,false,false];G.lives=3;
+  G.alt=0;G.dist=0;G.lines=0;G.zone='TREETOPS';G.coinsRun=0;G.perfects=0;
+  G.stage=1;G.goals=0;G.goalStreak=0;G.gems=0;G.mult=1;G.saveT=0;G.clutch=0;G.kicks=0;G.extraAt=50000;
   G.timeLeft=id==='timed'?60:0;G.lastSurface=null;G.sameCount=0;
-  menu.mesh.visible=false;pin.visible=(id==='pinball');
+  menu.mesh.visible=false;sack.visible=true;pin.visible=(id==='pinball');flick.visible=(id==='flicky');
   targetRing.visible=(id==='practice');
-  if(id==='pinball')servePinball();else serveSack(1.1);
-  showBanner(MODES.find(m=>m.id===id).name,
-    id==='pinball'?'Triggers flip · squeeze nudges':'Sack incoming — boots up!', '#ffd23f',1600);
+  clearExtras();
+  if(G.cfg.hoops)for(let i=0;i<3;i++)spawnHoop(i);
+  if(G.cfg.group==='hero'||id==='freestyle')for(let i=0;i<4;i++)spawnOrb(i);
+  if(['climb','dash','walk'].includes(id))for(let i=0;i<5;i++)spawnGate(-2.2-i*1.55);
+  if(id==='pinball')servePinball();
+  else if(id==='flicky')resetFlickyStage(false);
+  else serveSack(1.1);
+  showBanner(G.cfg.name,
+    id==='pinball'?'Triggers flip · squeeze nudges · kick it mid-play':
+    id==='flicky'?FLICKY_DIFFS[save.flickyDiff].name+' · kick only in the glowing zone':
+    G.cfg.desc+' — boots up!', G.cfg.color,1700);
   sfx.serve();drawHUD();syncDOM();
 }
 function serveSack(delay=0.9){
   G.state='serve';G.serveT=delay;G.combo=0;G.streak=0;G.apex=0;
-  sackPos.set(rand(-0.15,0.15),1.55,-0.95);sackVel.set(0,0,0);
+  sackPos.set(rand(-0.15,0.15),save.footMode==='hands'?1.55:1.08,-0.78);sackVel.set(0,0,0);
 }
 function servePinball(){
   G.state='serve';G.serveT=0.9;
@@ -494,12 +1016,15 @@ function servePinball(){
 function endRun(reason){
   G.state='over';G.overT=3.2;
   const prev=save.best[G.mode]||0,isBest=G.score>prev;
-  if(isBest){save.best[G.mode]=G.score;persist();}
+  if(isBest)save.best[G.mode]=G.score;
+  const earned=G.coinsRun+Math.floor(G.score/60)+G.hits;
+  save.coins+=earned;save.xp+=Math.floor(G.score/25)+G.hits*2;persist();
+  reason=reason+' · +'+earned+' coins';
   showBanner('RUN OVER',`${reason} · SCORE ${G.score}${isBest?' · NEW BEST!':''}`,'#ff5b4a',3000);
   sfx.over();drawHUD();syncDOM();
 }
 function toMenu(){
-  G.state='menu';G.mode=null;menu.mesh.visible=true;pin.visible=false;targetRing.visible=false;
+  G.state='menu';G.mode=null;menu.mesh.visible=true;sack.visible=false;pin.visible=false;flick.visible=false;targetRing.visible=false;clearExtras();
   sackPos.set(0,1.25,-0.9);sackVel.set(0,0,0);
   drawMenu();drawHUD();syncDOM();
 }
@@ -514,7 +1039,9 @@ function registerHit(surface){ // 'L FOOT'|'R FOOT'|'L KNEE'|'R KNEE'|'HEADER'|'
   const alt=G.lastSurface&&G.lastSurface!==surface;
   G.sameCount=(G.lastSurface===surface)?G.sameCount+1:1;
   G.combo=clamp(G.combo+(alt?1:0),0,12);
-  let pts=10+G.combo*2,trick=null;
+  const mult=1+Math.min(4,Math.floor(G.combo/10));
+  let pts=(10+G.combo*2)*mult,trick=null;
+  if(G.lastHitDist<0.10){pts+=25*mult;G.perfects++;trick='PERFECT HIT';}
   if(surface==='HEADER'){pts+=25;trick='HEADER!';sfx.header();}
   else if(surface.includes('KNEE')){pts+=15;trick=surface+' POP';sfx.knee();}
   else sfx.kick(1+G.combo*0.04);
@@ -540,7 +1067,12 @@ function onDrop(){
     if(G.timeLeft<=0)endRun('Time');else serveSack(0.7);}
   else if(G.mode==='ladder'){G.rung=Math.max(0,G.rung-1);
     showBanner('DROP!','Back one rung','#ff5b4a',1000);serveSack(0.8);}
-  else{ // freestyle
+  else if(['climb','dash','walk'].includes(G.mode)){
+    G.lives--;
+    if(G.lives<=0)endRun('Out of hearts');
+    else{showBanner('DROP!','Hearts '+G.lives,'#ff5b4a',1000);serveSack(0.8);}
+  }
+  else{ // classic Hero modes + freestyle: 3 drops
     if(G.drops>=3)endRun('Three drops');
     else{showBanner('DROP '+G.drops+'/3','','#ff5b4a',1000);serveSack(0.8);}
   }
@@ -555,17 +1087,19 @@ function bootWorld(st,out){ // controller world pos (rig at origin in XR)
 }
 function tryHit(center,vel,radius,surface,boost){
   _v.copy(sackPos).sub(center);
-  const d=_v.length(),minD=radius+SACK_R;
+  const d=_v.length(),minD=(radius*(G.cfg?G.cfg.hit/130:1)*(OBJECTS[save.object]?.hit||1))+SACK_R;
   if(d>minD||d===0)return false;
   // only count a hit when sack is falling or boot is moving up into it
   if(sackVel.y>1.6&&vel.y<0.4)return false;
-  _v.normalize();
+  G.lastHitDist=d;_v.normalize();
   sackPos.copy(center).addScaledVector(_v,minD+0.005);
-  const up=clamp(2.6+vel.y*1.15,2.2,5.4)*boost;
+  const footPlay=FOOT.source!=='hands';
+  const up=clamp(footPlay?2.05+vel.y*0.72:2.6+vel.y*1.15,footPlay?1.85:2.2,footPlay?3.9:5.4)*boost*(G.cfg?G.cfg.tap/185:1);
   sackVel.y=Math.max(sackVel.y*0.25,up);
   // steer: boot lateral velocity + gentle pull back toward play center front
   sackVel.x=clamp(vel.x*0.85+_v.x*0.9+(-sackPos.x)*0.55,-2.4,2.4);
-  sackVel.z=clamp(vel.z*0.85+_v.z*0.7+(-0.95-sackPos.z)*0.8,-2.2,2.2);
+  sackVel.z=clamp(vel.z*0.85+_v.z*0.7+((footPlay?-0.72:-0.95)-sackPos.z)*0.8,-2.2,2.2);
+  if(G.cfg&&G.cfg.jitter){sackVel.x+=rand(-1,1)*G.cfg.jitter*3;sackVel.z+=rand(-1,1)*G.cfg.jitter*2;}
   sackSpin.set(rand(-6,6),rand(-8,8),rand(-6,6));
   registerHit(surface);
   return true;
@@ -573,7 +1107,7 @@ function tryHit(center,vel,radius,surface,boost){
 function stepSack(dt){
   if(G.state==='serve'){
     G.serveT-=dt;
-    sackPos.y=1.55+Math.sin(performance.now()*0.006)*0.05;
+    sackPos.y=(save.footMode==='hands'?1.55:1.08)+Math.sin(performance.now()*0.006)*0.05;
     if(G.serveT<=0){G.state='play';sackVel.set(rand(-0.3,0.3),0.4,0.25);}
     return;
   }
@@ -581,7 +1115,8 @@ function stepSack(dt){
   const slow=(G.mode==='practice'&&save.slowmo)?0.55:1;
   const steps=3,h=dt*slow/steps;
   for(let s=0;s<steps;s++){
-    sackVel.y+=GRAV*h;
+    sackVel.y+=GRAV*(G.cfg?G.cfg.g/950:1)*h;
+    if(G.cfg&&G.cfg.wind)sackVel.x+=Math.sin(performance.now()*0.0011)*G.cfg.wind/950*2.2*h;
     sackVel.multiplyScalar(1-0.22*h); // drag
     sackPos.addScaledVector(sackVel,h);
     G.apex=Math.max(G.apex,sackPos.y);
@@ -592,18 +1127,13 @@ function stepSack(dt){
     if(sackPos.y>3.4){sackPos.y=3.4;sackVel.y=Math.min(sackVel.y,0);}
     // colliders
     let hit=false;
-    for(const st of controllers){
-      if(!st.seen||st.cool>0)continue;
-      bootWorld(st,_v2);
-      const side=st.hand==='left'?'L':'R';
-      if(st.squeeze){ // knee pad above boot: softer, higher pop
-        _v2.y+=0.34;
-        hit=tryHit(_v2,st.vel,0.17,side+' KNEE',1.12)||hit;
-      }else{
-        hit=tryHit(_v2,st.vel,0.19,side+' FOOT',1.0)||hit;
-      }
-      if(hit)st.cool=0.22;
+    for(const fc of footColliders()){
+      if(fc.st&&fc.st.cool>0)continue;
+      const c=fc.pos.clone();if(fc.squeeze)c.y+=0.34;
+      const did=tryHit(c,fc.vel,fc.squeeze?0.17:fc.radius,fc.surface,fc.squeeze?1.12:1.0);
+      if(did){hit=true;if(fc.st)fc.st.cool=0.22;}
     }
+    if(!hit)stepFootInference(h);
     if(!hit&&mouse.active&&mouse.cool<=0){
       hit=tryHit(mouse.pos,mouse.vel,0.21,'MOUSE',1.0);
       if(hit)mouse.cool=0.22;
@@ -625,10 +1155,11 @@ function stepSack(dt){
     }
     if(sackPos.y<=SACK_R+0.01&&sackVel.y<0){
       sackPos.y=SACK_R+0.01;
-      if(Math.abs(sackVel.y)>1.1){sackVel.y*=-0.32;sackVel.x*=0.7;sackVel.z*=0.7;noiseBurst(0.07,0.12,350);}
+      if(Math.abs(sackVel.y)>1.1){sackVel.y*=-0.52*(OBJECTS[save.object]?.rest||0.62);sackVel.x*=0.7;sackVel.z*=0.7;noiseBurst(0.07,0.12,350);}
       else{onDrop();return;}
     }
   }
+  stepExtras(dt);
   sack.position.copy(sackPos);
   sack.userData.ball.rotation.x+=sackSpin.x*dt;
   sack.userData.ball.rotation.y+=sackSpin.y*dt;
@@ -640,7 +1171,9 @@ function stepPinball(dt){
   for(const side of['L','R']){
     const f=PIN.flippers[side];
     const st=controllers.find(c=>c.seen&&(c.hand==='left')===(side==='L'));
-    const pressed=(st&&st.trigger)||(side==='L'?keys.left:keys.right)||(mouse.down&&(side==='L'?mouse.x<0.5:mouse.x>=0.5));
+    const footLift=st&&st.seen&&st.pos.y<0.85&&st.vel.y>0.85;
+    const gazeFlip=FOOT.source==='gaze'&&((side==='L'&&headVel.x<-0.35)||(side==='R'&&headVel.x>0.35));
+    const pressed=(st&&st.trigger)||footLift||gazeFlip||(side==='L'?keys.left:keys.right)||(mouse.down&&(side==='L'?mouse.x<0.5:mouse.x>=0.5));
     f.target=pressed?(side==='L'?-0.95:0.95):(side==='L'?0.5:-0.5);
     const prev=f.angle;
     f.angle+=(f.target-f.angle)*Math.min(1,dt*22);
@@ -702,6 +1235,14 @@ function stepPinball(dt){
     if(controllers.some(c=>c.seen&&c.squeeze)&&G.stallT<=0){
       pinVel.x+=rand(-0.5,0.5);pinVel.z-=0.7;G.stallT=0.8;noiseBurst(0.08,0.15,500);
     }
+    // Hero v8: you can still kick the sack mid-play
+    placePinSack();
+    for(const st of controllers){if(!st.seen||st.cool>0)continue;bootWorld(st,_v2);
+      if(_v2.distanceTo(sack.position)<0.42&&st.vel.y>0.4){st.cool=0.3;
+        pinVel.z-=2.4;pinVel.x+=clamp(st.vel.x*0.4,-1,1);G.hits++;
+        addScore(75,'MID-PLAY KICK');sfx.kick(1.3);drawHUD();break;}}
+    if(mouse.active&&mouse.cool<=0&&mouse.pos.distanceTo(sack.position)<0.44&&mouse.vel.y>0.5){
+      mouse.cool=0.3;pinVel.z-=2.4;G.hits++;addScore(75,'MID-PLAY KICK');sfx.kick(1.3);drawHUD();}
     if(pinPos.z>PIN.l/2+0.12){ // drain
       sfx.drop();
       if(G.ball>=3){endRun('Three balls drained');}
@@ -737,12 +1278,15 @@ addEventListener('keydown',e=>{
   if(e.code==='ArrowRight'||e.code==='KeyD')keys.right=true;
   if(e.code==='Space'){e.preventDefault();
     if(G.state==='menu')startMode('freestyle');
+    else if(G.mode==='flicky'){flickyKick(1.15,0);}
     else if(G.mode==='pinball'){keys.left=keys.right=true;setTimeout(()=>keys.left=keys.right=false,140);}
     else{mouse.vel.set(0,3.2,0);mouse.cool=0;}}
   if(e.code==='Escape'||e.code==='KeyM')toMenu();
   if(e.code==='KeyV'){save.vignette=!save.vignette;persist();drawMenu();syncDOM();}
-  const num=['1','2','3','4','5'].indexOf(e.key);
+  const num=['1','2','3','4','5','6','7','8','9'].indexOf(e.key);
   if(num>=0&&G.state==='menu')startMode(MODES[num].id);
+  if(e.code==='KeyF'&&G.state==='menu')startMode('flicky');
+  if(e.code==='KeyP'&&G.state==='menu')startMode('pinball');
 });
 addEventListener('keyup',e=>{
   if(e.code==='ArrowLeft'||e.code==='KeyA')keys.left=false;
@@ -794,6 +1338,7 @@ renderer.xr.addEventListener('sessionstart',()=>{
   rig.position.set(0,xrRefType==='local'?1.65:0,0.35);
   rig.rotation.set(0,0,0);
   recenterFrames=12; // auto-face menu to wherever Joshua is looking
+  setTimeout(calibrateFeet,900);
   mouseBoot.visible=false;
   showBanner('STAND TALL','Pick a mode with your trigger','#2affd8',2600);
 });
@@ -822,16 +1367,22 @@ function onTrigger(st){
 // ---------- DOM sync ----------
 function syncDOM(){
   const el=$('domHud');if(!el)return;
-  el.textContent=G.state==='menu'?'Pick a mode — or press 1–5':
-    `${MODES.find(m=>m.id===G.mode)?.name||''} · SCORE ${G.score} · COMBO x${G.combo}`+
-    (G.mode==='timed'?` · ${Math.max(0,G.timeLeft).toFixed(0)}s`:'')+
-    (G.mode==='ladder'?` · NEXT ${ladderCall()}`:'')+
-    (G.mode==='pinball'?` · BALL ${G.ball}/3`:'');
+  el.textContent=G.state==='menu'?'Pick a mode — 1–9 Hero · F FlickyBall · P Pinball':
+    `${modeById(G.mode).name} · SCORE ${G.score}`+
+    (G.mode==='flicky'?` · STAGE ${G.stage} · LIVES ${G.lives} · GOALS ${G.goals}`:
+     G.mode==='pinball'?` · BALL ${G.ball}/3`:
+     G.mode==='timed'?` · ${Math.max(0,G.timeLeft).toFixed(0)}s · COMBO x${G.combo}`:
+     G.mode==='ladder'?` · NEXT ${ladderCall()}`:
+     G.mode==='climb'?` · ALT ${G.alt.toFixed(0)}m ${G.zone}`:
+     ` · COMBO x${G.combo} · DROPS ${G.drops}/3`);
   document.querySelectorAll('[data-mode]').forEach(b=>{
     b.classList.toggle('active',b.dataset.mode===G.mode&&G.state!=='menu');});
 }
-document.querySelectorAll('[data-mode]').forEach(b=>
-  b.addEventListener('click',()=>{audioInit();startMode(b.dataset.mode);}));
+{const row=$('modeRow');
+ if(row){row.innerHTML='';
+  for(const m of MODES){const b=document.createElement('button');
+   b.dataset.mode=m.id;b.textContent=m.name;b.title=m.desc;
+   b.addEventListener('click',()=>{audioInit();startMode(m.id);});row.appendChild(b);}}}
 $('menuBtn').addEventListener('click',toMenu);
 $('vigBtn').addEventListener('click',()=>{save.vignette=!save.vignette;persist();drawMenu();syncDOM();
   $('vigBtn').textContent='Vignette '+(save.vignette?'ON':'OFF');});
@@ -890,7 +1441,8 @@ function animate(now){
     if(G.timeLeft<=10&&Math.ceil(G.timeLeft)!==Math.ceil(G.timeLeft+dt))sfx.count();
     if(G.timeLeft<=0){G.timeLeft=0;endRun('Time');}
   }
-  if(G.mode==='pinball'&&(G.state==='play'||G.state==='serve'))stepPinball(dt);
+  if(G.mode==='flicky'&&(G.state==='play'||G.state==='serve'))stepFlicky(dt);
+  else if(G.mode==='pinball'&&(G.state==='play'||G.state==='serve'))stepPinball(dt);
   else if(G.state==='play'||G.state==='serve')stepSack(dt);
   else{sack.position.copy(sackPos);
     sackPos.y=1.25+Math.sin(t*2.2)*0.07;sack.position.copy(sackPos);
@@ -911,6 +1463,10 @@ function animate(now){
   const targetOp=save.vignette&&renderer.xr.isPresenting
     ?clamp(0.12+headVel.length()*0.10,0.12,0.45):0;
   vignette.material.opacity+=(targetOp-vignette.material.opacity)*Math.min(1,dt*6);
+  gazeMenuDwell(dt);
+  for(const side of['L','R']){const r=FOOT.rings[side];
+   r.material.opacity=G.state==='menu'?0.35:0.65+Math.sin(t*4+(side==='L'?0:3))*0.25;
+   r.position.x=FOOT.targets[side].x;r.position.z=FOOT.targets[side].z;}
   hudT-=dt;if(hudT<=0){hudT=0.25;if(G.state!=='menu')drawHUD();syncDOM();}
   renderer.render(scene,camera);
 }
@@ -918,14 +1474,89 @@ addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
 });
-drawMenu();drawHUD();syncDOM();checkXR();
+applyEnv();redrawSackSkin();sack.visible=false;drawMenu();drawHUD();syncDOM();checkXR();
 renderer.setAnimationLoop(animate);
 setTimeout(()=>{const b=$('boot');if(b)b.style.display='none';},600);
 // test hooks (headless verification)
-window.__HSVR={G,startMode,toMenu,serveSack,registerHit,sackPos,sackVel,THREE,renderer,
+window.__HSVR={G,MODES,FLICKY_DIFFS,save,FOOT,calibrateFeet,footColliders,stepFootInference,gazeDownAtSack,setHeadVel(x,y,z){headVel.set(x,y,z);},camera,startMode,toMenu,serveSack,registerHit,sackPos,sackVel,
+  flickBall,flickyKick,drawMenu,setMenuPage(p){menuPage=p;drawMenu();},THREE,renderer,
   kick(){mouse.pos.set(sackPos.x,Math.max(0.2,sackPos.y-0.15),sackPos.z);
     mouse.prev.copy(mouse.pos);mouse.vel.set(0,3,0);mouse.active=true;mouse.cool=0;}};
 
 </script>
+<!-- FDG-PWA:BODY:START -->
+<div id="fdg-install" hidden>
+  <button id="fdg-install-btn" type="button">Install app</button>
+  <button id="fdg-install-x" type="button" aria-label="Dismiss install prompt">&times;</button>
+</div>
+<div id="fdg-install-ios" hidden>To install: tap <b>Share</b> &#8599; then <b>Add to Home Screen</b>.
+  <button id="fdg-install-ios-x" type="button" aria-label="Close">&times;</button>
+</div>
+<style>
+#fdg-install{position:fixed;right:calc(12px + env(safe-area-inset-right,0px));
+  bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;
+  display:flex;align-items:stretch;gap:0;font-family:system-ui,sans-serif}
+#fdg-install[hidden],#fdg-install-ios[hidden]{display:none!important}
+#fdg-install-btn{background:#0a2e1a;color:#39ff88;border:1px solid #39ff88;
+  border-radius:999px 0 0 999px;padding:10px 8px 10px 16px;font-size:14px;font-weight:700;
+  letter-spacing:.04em;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.55)}
+#fdg-install-x{background:#0a2e1a;color:#9fd8b4;border:1px solid #39ff88;border-left:none;
+  border-radius:0 999px 999px 0;padding:10px 12px 10px 4px;font-size:16px;cursor:pointer;
+  box-shadow:0 4px 18px rgba(0,0,0,.55)}
+#fdg-install-ios{position:fixed;left:50%;transform:translateX(-50%);
+  bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:2147483000;max-width:88vw;
+  background:#0a2e1a;color:#e8f5e9;border:1px solid #39ff88;border-radius:14px;
+  padding:14px 18px;font-family:system-ui,sans-serif;font-size:15px;line-height:1.45;
+  box-shadow:0 6px 24px rgba(0,0,0,.6);text-align:center}
+#fdg-install-ios-x{background:none;border:none;color:#9fd8b4;font-size:18px;cursor:pointer;
+  margin-left:8px;vertical-align:middle}
+</style>
+<script>
+(function(){
+  'use strict';
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('sw.js').catch(function(){});
+    });
+  }
+  var standalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || window.navigator.standalone === true;
+  if (standalone) return;                       // already installed: no pill, ever
+  var KEY = 'fdg-install-dismissed:' + location.pathname;
+  try { if (sessionStorage.getItem(KEY)) return; } catch(e){}
+  var wrap = document.getElementById('fdg-install');
+  var btn = document.getElementById('fdg-install-btn');
+  var iosBox = document.getElementById('fdg-install-ios');
+  var deferred = null;
+  var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function show(){ wrap.hidden = false; }
+  function hide(){ wrap.hidden = true; iosBox.hidden = true; }
+  window.addEventListener('beforeinstallprompt', function(e){
+    e.preventDefault(); deferred = e; show();
+  });
+  window.addEventListener('appinstalled', function(){ deferred = null; hide(); });
+  if (isIOS) show();                            // iOS has no beforeinstallprompt
+  btn.addEventListener('click', function(){
+    if (deferred) {
+      deferred.prompt();
+      deferred.userChoice.then(function(c){
+        if (c && c.outcome === 'accepted') hide();
+        deferred = null;
+      }).catch(function(){ deferred = null; });
+    } else if (isIOS) {
+      iosBox.hidden = false;
+    }
+  });
+  document.getElementById('fdg-install-x').addEventListener('click', function(){
+    hide();
+    try { sessionStorage.setItem(KEY, '1'); } catch(e){}
+  });
+  document.getElementById('fdg-install-ios-x').addEventListener('click', function(){
+    iosBox.hidden = true;
+  });
+})();
+</script>
+<!-- FDG-PWA:BODY:END -->
 </body>
 </html>

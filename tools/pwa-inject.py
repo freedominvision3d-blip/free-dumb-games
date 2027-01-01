@@ -53,7 +53,7 @@ TARGETS = {
         # force installed hub PWAs to drop the v3 cache. Baked into the
         # target (not just --version) so the GitHub workflow, which runs
         # slugs with no --version, keeps the bump.
-        cache="fdg-hub", version=10,
+        cache="fdg-hub", version=11,
         precache=["index.html", "assets/hub-bg.jpg", "manifest.webmanifest",
                   "icon-192.png", "icon-512.png", "icon-maskable-512.png"],
         icon_from="bg.jpg", hub=True,
@@ -205,9 +205,9 @@ TARGETS = {
     # Added Jan 1, 2027 — Hacky Sack Hero VR (WebXR, standing), 19th hub card.
     "hacky-sack-vr": dict(
         dir="hacky-sack-vr", name="Hacky Sack Hero VR", short_name="Hacky VR",
-        description="Standing WebXR hacky sack on a bayou dock: controllers are your boots, squeeze is your knee, head it, stall it. Five modes incl. Sack Pinball VR.",
+        description="FOOT-FIRST standing WebXR: 13 Hacky Sack Hero modes + FlickyBall. Look down, hands behind back; ankle controllers, low-blob or gaze+shift kicks.",
         orientation="portrait", theme="#04120c", background="#04120c",
-        cache="fdg-hacky-sack-vr", initials="VR", lines=["HACKY SACK", "HERO VR"],
+        cache="fdg-hacky-sack-vr", version=3, initials="VR", lines=["HACKY SACK", "HERO VR"],
         colors=("#0a2412", "#020805", "#39ff88", "#ff2bd6"),
     ),
     "swamp-dawg-3d-standalone": dict(

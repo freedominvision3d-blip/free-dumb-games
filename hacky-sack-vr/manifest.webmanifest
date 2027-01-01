@@ -1,7 +1,7 @@
 {
   "name": "Hacky Sack Hero VR",
   "short_name": "Hacky VR",
-  "description": "Standing WebXR hacky sack on a bayou dock: controllers are your boots, squeeze is your knee, head it, stall it. Five modes incl. Sack Pinball VR.",
+  "description": "FOOT-FIRST standing WebXR: 13 Hacky Sack Hero modes + FlickyBall. Look down, hands behind back; ankle controllers, low-blob or gaze+shift kicks.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
